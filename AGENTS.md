@@ -1,0 +1,24 @@
+# AGENTS.md — EcoWebPage -> eco-api (Backend Modular Monolith)
+
+## 1. Identity & Architecture
+- **Repo Evolution:** `EcoWebPage` evolves into **`eco-api`** (`Eco.sln`, targeting **.NET 10 LTS**, EF Core 10, Npgsql 10, Built-in OpenAPI + `Scalar.AspNetCore`, `HybridCache` + Upstash Redis).
+- **Target 6 Modules (`database/migrations/*.sql` DB-First):** `Identity`, `Payments`, `Donations`, `Community` (`Posts/`, `Events/`, `Inquiries/`), `Game` (*Chạm*, Server-Authoritative), `AI` (`pgvector` + moderation) + `shared` schema (`outbox_messages`, `audit_logs`). No `Modules.Admin`.
+- **Docs:** `docs/ARCHITECTURE.md`, `docs/DATABASE_DESIGN.md`, `docs/BUSINESS_LOGIC.md`, `docs/TECH_DEBT.md`, `docs/adr/`, `docs/specs/`.
+
+## 2. Commands
+- Current Build: `dotnet build EcoWebPage.sln --nologo`
+- Current Run: `dotnet run --project EcoAPI` (`/health`, `/swagger` -> migrating to `/scalar/v1`)
+- Test (once added): `dotnet test EcoWebPage.sln --nologo`
+
+## 3. Hard Rules
+- **Spec-First:** Never implement features/refactors touching > 2 files without an `APPROVED` spec in `docs/specs/<slug>.md`.
+- **Commits & Language:** English Conventional Commits (`feat|fix|refactor|test|docs|chore|perf(scope): summary`). 100% English code, DB (`snake_case`), routes (`kebab-case`), and RFC 7807 `ProblemDetails` error codes/messages.
+- **Module & DB Boundaries:** Zero cross-schema physical Foreign Keys or cross-module table queries. Keep Domain/BO/Contracts free of infrastructure SDKs.
+- **Security & Cloud Run:** Zero hardcoded secrets/URLs (`UserSecrets`/GCP Secret Manager). Protect `/internal/jobs/*` with OIDC/secret header. Use Direct Signed Upload for Cloudinary; use `:6543` pooler with `Max Auto Prepare=0` and RLS `deny-all`.
+- **Contract Sync:** Any DTO/route/error change must trigger `api-contract-sync` with `eco-web-client` / Unity.
+
+## 4. Orchestration & Token Guardrails
+- **Native Orchestrator First:** Handle small/linear tasks directly in the main `Orchestrator` mode rather than spinning up all 4 subagents.
+- **Shared Plugin (`eco-dev`):** 4 global subagents + 3 cross-repo skills live in `eco-dev` (`architect` & `pr-reviewer` on `inherit`; `implementer` & `qa-guardian` default `flash` for CRUD/UI/lint/routine refactors).
+- **Criteria-Based Escalation:** Orchestrator MUST pass `Model: "inherit"` (or `"pro"`) if ANY applies: (a) money/wallet/ledger/payments/auth/token/security; (b) cross-module/cross-repo or API contract/DB schema changes; (c) concurrency/transactions/idempotency; (d) ambiguous spec/design decisions; (e) > ~5 files; (f) `flash` failed once on the slice. *(Frontmatter cannot pin Neon/Carbon/Opus; select it in the chat menu and pass `Model: "inherit"`.)*
+- **Session Reset & Return Contract:** Reset session after locking `docs/specs/<slug>.md`; load ONLY Spec + target files. Subagents return <= 25-line summaries only (load `dotnet-safe-refactor` on demand).

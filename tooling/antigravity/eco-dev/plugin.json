@@ -1,0 +1,11 @@
+{
+  "name": "eco-dev",
+  "displayName": "ECO Dev Workflow",
+  "version": "1.0.0",
+  "description": "Shared ECO multi-agent workflow: 4 specialized subagents (architect, implementer, qa-guardian, pr-reviewer) and 3 cross-repo skills (adr-writer, api-contract-sync, pr-changelog-sync).",
+  "suggestedPrompts": [
+    "Review TECH_DEBT.md and draft an architecture spec in docs/specs/ using architect",
+    "Audit recent changes across eco-api and eco-web-client using pr-reviewer",
+    "Sync OpenAPI DTO changes between eco-api and eco-web-client via api-contract-sync"
+  ]
+}

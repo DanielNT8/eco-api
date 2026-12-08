@@ -1,0 +1,67 @@
+# Antigravity Ignore — EcoWebPage -> eco-api (.NET 10 LTS Modular Monolith)
+# Purpose: Block build artifacts, generated snapshots, dumps, and secrets while ALLOWING database/migrations/*.sql.
+
+# VCS & IDE
+.git/
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# .NET Build & Test Outputs
+**/bin/
+**/obj/
+**/publish/
+**/out/
+**/artifacts/
+**/TestResults/
+**/coverage/
+*.trx
+*.binlog
+*.nupkg
+*.snupkg
+*.pdb
+*.dll
+*.exe
+
+# Secrets & Environment-Specific Configs (appsettings.json template remains readable)
+.env
+.env.*
+*.env
+**/appsettings.Development.json
+**/appsettings.Production.json
+**/appsettings.Staging.json
+**/appsettings.Local.json
+Secret.txt
+*.pfx
+*.pem
+*.key
+*.cert
+
+# Logs & Temp
+logs/
+*.log
+*.tmp
+*.cache
+
+# Generated EF Snapshots & Raw DB Dumps (DO NOT block database/migrations/*.sql)
+**/Migrations/*Designer.cs
+**/Migrations/*ModelSnapshot.cs
+**/backup.sql
+**/data.sql
+*.dump.sql
+*.bak
+*.dump
+
+# Static Media
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.ico
+*.mp4
+*.pdf
