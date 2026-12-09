@@ -51,9 +51,12 @@ flowchart LR
    - Media uploads use Direct Signed Upload straight from browser to Cloudinary (avoiding Cloud Run's 32MB request limit).
 4. **100% English Code & API Contract Standard:**
    - All C# identifiers, DB tables/columns (`snake_case`), routes (`/api/v1/kebab-case`), and RFC 7807 `ProblemDetails` `errorCode`/messages are English; `eco-web-client` handles UI localization.
+5. **2-Tier Strategy/Adapter Naming Standard (Vendor Isolation):**
+   - **Vendor-Agnostic Domain/Application Tier:** `PaymentsController`, `PaymentWebhooksController` (`/api/v1/webhooks/payments/{provider}`), `IPaymentService`, `ICheckoutPaymentGateway`, `IPaymentGatewayResolver`, `IIapReceiptVerifier` (placeholder contract for future Mobile IAP), `IMediaUploadSigner`, `IEmailSender`, `ISocialAuthProvider`.
+   - **Vendor-Specific Infrastructure Adapters & Options (`*Options` suffix):** `PayOSPaymentGateway` + `PayOSOptions`, `CloudinaryMediaStorage` + `CloudinaryOptions`, `SmtpMailKitEmailSender` + `SmtpEmailOptions`, `GoogleAuthProvider` + `GoogleOAuthOptions`.
 
 ## 4. 4-Phase Evolution Roadmap (Tracked in `docs/TECH_DEBT.md`)
-- **Phase 1:** Repo/workspace rename (`BE-00`: `EcoWebPage` -> `eco-api` / `Eco.sln`), `.NET 10 LTS` upgrade (`BE-01`), critical security/PayOS/N+1 fixes (`BE-02`–`BE-04`), `EcoBO` decoupling, Direct Signed Upload, xUnit + Testcontainers + NetArchTest + CI (`BE-05`).
-- **Phase 2:** DB-First 6-schema rebuild (`BE-06` / `DATABASE_DESIGN.md`), Modular Monolith restructuring (`BE-07`: `Eco.sln` + `EcoIdentity` -> `Modules.Identity` + Upstash Redis OTP), Google Cloud Run deployment (`BE-08`), then archive `EcoIdentity` on GitHub & shut down all Render services.
+- **Phase 1:** Repo/workspace rename (`BE-00`: `EcoWebPage` -> `eco-api` / `Eco.sln`), `.NET 10 LTS` upgrade (`BE-01`), critical security/PayOS/N+1 & naming/abstraction refactors (`BE-02`–`BE-04b`), `EcoBO` decoupling, Direct Signed Upload, xUnit + Testcontainers + NetArchTest + CI (`BE-05`).
+- **Phase 2:** DB-First 6-schema rebuild (`BE-06` / `DATABASE_DESIGN.md`), Modular Monolith restructuring (`BE-07`: `Eco.sln` + `EcoIdentity` -> `Modules.Identity` + Upstash Redis OTP), Google Cloud Run deployment (`BE-08`), then safely delete `EcoIdentity` (4-step retirement with `git bundle` backup) & shut down all Render services.
 - **Phase 3:** Legacy Unity game repo/DB audit, account-linking & migration/cutover plan (`BE-09a`), followed by `Modules.Game` implementation + Outbox reward/top-up flows (`BE-09`).
 - **Phase 4:** Product AI (`BE-10`: `Modules.AI` async moderation, `pgvector` RAG, Admin Analytics Copilot).

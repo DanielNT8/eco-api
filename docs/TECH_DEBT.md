@@ -1,33 +1,154 @@
 # Master Backend Backlog & Technical Debt — `eco-api` (`EcoWebPage`)
 
-Organized sequentially across Phases 1–4. Each item must be executed via an `APPROVED` Spec in `docs/specs/<slug>.md`.
+> Every task below must be executed via an `APPROVED` Spec in `docs/specs/<slug>.md` (zero edits > 2 files without a spec).
+
+## Summary Matrix
+
+| ID | Phase | Priority | Title | Key Risk / Focus |
+| :--- | :---: | :---: | :--- | :--- |
+| **BE-00** | 1 | P0 | Rename `EcoWebPage` -> `eco-api` (`Eco.sln`) | Workspace path change (run with no active agent session) |
+| **BE-01** | 1 | P0 | Upgrade to `.NET 10 LTS` + Built-in OpenAPI + `Scalar.AspNetCore` | Fix `Npgsql 9.0.4` vs `net8.0` drift; replace Swashbuckle |
+| **BE-02** | 1 | P0 | Fix `ContactController` & `FeedbackController` AuthZ + `ProblemDetails` | Unauthenticated admin endpoints + raw exception leaks |
+| **BE-03** | 1 | P0 | Fix PayOS Webhook Swallow + Hardcoded URLs + Idempotency | `200 OK` returned on signature/DB failure |
+| **BE-04** | 1 | P1 | Eliminate N+1 Queries in `CommunityService` | 2 extra SQL queries per post in `foreach` |
+| **BE-04b** | 1 | P1 | 2-Tier Strategy/Adapter Abstraction & Naming Standardization | Decouple PayOS/Cloudinary SDKs; unify DTO/folder/verb names |
+| **BE-05** | 1 | P1 | Decouple `EcoBO`, Direct Signed Upload & Test/CI Harness | xUnit + Testcontainers + NetArchTest + GitHub Actions + Gitleaks |
+| **BE-06** | 2 | P1 | Execute DB-First 6-Schema Rebuild (`DATABASE_DESIGN.md`) | Fix 10 Supabase audit defects, RLS `deny-all`, `:6543` pooler |
+| **BE-07** | 2 | P1 | Restructure `eco-api` + Migrate & Safely Delete `EcoIdentity` | `Modules.Identity` + Redis OTP + 4-step `EcoIdentity` deletion |
+| **BE-08** | 2 | P1 | Deploy `eco-api` to Google Cloud Run & Retire Render | Secret Manager, Cloud Scheduler OIDC jobs, Sentry + Serilog |
+| **BE-09a** | 3 | P2 | Audit Legacy Unity *Chạm* Game Repo & DB | `db_blueprint` SQL audit, migration script, Unity cutover plan |
+| **BE-09** | 3 | P2 | Implement `Modules.Game` (`game.*`, Server-Authoritative) | Immutable `wallet_ledger_entries`, Outbox top-up/rewards |
+| **BE-10** | 4 | P2 | Implement `Modules.AI` (`ai.*`) | Async moderation, `pgvector` RAG, Admin Analytics Copilot |
 
 ---
 
-## Phase 1 — Stabilize Core, Security Fixes, .NET 10 LTS & Test Foundation
-| ID | Priority | Task & Verified Evidence | Target Outcome |
-| :--- | :--- | :--- | :--- |
-| **BE-00** | **P0** | **Rename Repo `EcoWebPage` -> `eco-api`:** Align repository, local folder, Solution (`Eco.sln`), and Cloud Run service name before major restructuring. | Rename GitHub repository `EcoWebPage` -> `eco-api` (GitHub automatically redirects old URLs), rename local folder, rename `EcoWebPage.sln` -> `Eco.sln`, name the Cloud Run service `eco-api`, and update build/run commands in `AGENTS.md` and workspace paths. **Note:** Renaming the local folder changes Antigravity's workspace path—execute only when no agent session is actively running. |
-| **BE-01** | **P0** | **.NET 10 LTS Upgrade & Tooling Guide:** Host currently targets `net8.0` with mismatched `Npgsql 9.0.4` vs `EF Core 8.0.22` in `EcoBO.csproj` and uses Swashbuckle `6.4.0`. | Write setup guide for installing **.NET 10 SDK**; centralize NuGet versions in `Directory.Packages.props`; upgrade to `net10.0` + EF Core 10 + Npgsql 10; verify `payOS` & EFPT compatibility; replace Swashbuckle with **Built-in OpenAPI + `Scalar.AspNetCore`** (`/openapi/v1.json`, `/scalar/v1`). |
-| **BE-02** | **P0 CRITICAL** | **AuthZ Holes, Exception Handling & Hygiene:** `ContactController.cs` exposes `GET /api/contacts/{id}` and `DELETE /api/contacts/{id}` WITHOUT `[Authorize(Roles = "Admin")]`; `EcoAPI/Program.cs` lacks fail-fast config validation; `CommunityService.cs:72` throws generic `Exception` (HTTP 500 instead of 404); raw `ex.Message` leaked; mixed VN/EN messages; template `WeatherForecast*` & unused `_checksumKey` still present. | Lock `ContactController` endpoints with Admin AuthZ; add `ValidateDataAnnotations().ValidateOnStart()`; implement Global `IExceptionHandler` + RFC 7807 `ProblemDetails` with **100% English error codes & messages**; add `FluentValidation`; delete `WeatherForecast*` & dead fields. |
-| **BE-03** | **P0 CRITICAL** | **PayOS Webhook Integrity & Route Fixes:** `PayOSService.VerifyAndProcessWebhook` swallows exceptions in `catch` -> `DonationController` returns **`200 OK`** on signature/DB errors; `DonationController.cs` hardcodes legacy return/cancel URLs and has typo `{oderCode}`. | Re-throw/return non-200 on webhook verification/DB failure so PayOS retries; move `ReturnUrl`/`CancelUrl` to `PaymentSettings`; fix `{orderCode}` spelling; enforce `Idempotency-Key` + `payments.webhook_events` raw log. |
-| **BE-04** | **P1 HIGH** | **Fix N+1 Queries & Naming Drift:** `CommunityService.GetPostsAsync` runs 2 extra DB queries per post inside `foreach` (`GetHashtagsByPostIdAsync` + `GetInteractionAsync`); line 160 has unfinished `// TODO: Update usage count`; folders mix `Interface/` vs `Interfaces/`, `Entities/` vs `Models/`. | Batch-load hashtags & user interactions in `CommunityService` (O(1) queries per page); complete hashtag `usage_count` update; standardize folder/symbol naming to English `PascalCase`. |
-| **BE-05** | **P1 Foundation** | **Decouple Domain, Direct Upload & CI/Test Harness:** `EcoBO.csproj` embeds `CloudinaryDotNet`, `payOS`, `JwtBearer`, EF Design; uploads proxy through API RAM; zero automated tests or CI. | Strip infrastructure SDKs out of Domain/BO; implement **Direct Signed Upload** endpoint for Cloudinary (avoids Cloud Run 32MB limit); create `tests/` (`xUnit` + **Testcontainers PostgreSQL** + **`NetArchTest`**); add GitHub Actions CI + `Gitleaks` + `Dependabot`. |
+## Step-by-Step Task Details
 
-## Phase 2 — DB-First 6-Schema Rebuild, Modular Monolith & Cloud Run Deployment
-| ID | Priority | Task & Verified Evidence | Target Outcome |
-| :--- | :--- | :--- | :--- |
-| **BE-06** | **P1 DB** | **Execute 6-Schema DB-First Redesign:** Resolve all 10 verified defects in [DATABASE_DESIGN.md](./DATABASE_DESIGN.md) (`"rls_policies": null`, `double` money, 5 cross-schema FKs, raw tokens, DB OTPs, `"PascalCase"` quotes, `timestamp without time zone`, 5 duplicate indexes, `web_logs` 500MB bloat). | Create versioned SQL scripts (`database/migrations/`), separate per-module `efpt.config.json`, enable **RLS `deny-all`** + unexpose schemas in Supabase Data API, configure Supavisor `:6543` (`Max Auto Prepare=0; No Reset On Close=true`). |
-| **BE-07** | **P1 Arch** | **Restructure `eco-api` (`Eco.sln`) & Consolidate `EcoIdentity`:** Evolve `EcoWebPage` into `Host` + `SharedKernel` + `Modules.{Identity,Payments,Donations,Community}`; freeze and migrate `EcoIdentity`. | Implement JWT `HS256` + Refresh Token Rotation/Reuse Detection (`token_hash`, `family_id`, `device_type`), Policy/Permission AuthZ, **`.NET 10 HybridCache` + Upstash Redis Free** (OTP 5-min TTL, Rate Limit, hot cache), `MailKit` port `587` `StartTls` behind `IEmailSender`, and `AuditLog` for admin/financial actions. After `Modules.Identity` runs stably in production, archive the `EcoIdentity` repository on GitHub (set read-only) and delete the `EcoIdentity` service on Render. |
-| **BE-08** | **P1 Infra** | **Google Cloud Run (`asia-southeast1`) Migration Guide & Setup:** Replace Render Free with Cloud Run + $0 operations tooling. | Author step-by-step Cloud Run deployment guide & Dockerfile (`.NET 10`), Google Secret Manager, `max-instances` cap + Billing Budget Alert, **Cloud Scheduler / `pg_cron`** OIDC-protected `/internal/jobs/{process-outbox,reconcile-payments}`, 90-day log cleanup, GitHub Actions encrypted `pg_dump` backup, **Sentry Free + Serilog**. Shut down and delete all remaining services on Render once Google Cloud Run runs stably in production. |
+### Phase 1 — Stabilize Core, Security, `.NET 10 LTS` & Abstractions
 
-## Phase 3 — Unity Game (*Chạm*) Integration
-| ID | Priority | Task | Target Outcome |
-| :--- | :--- | :--- | :--- |
-| **BE-09a** | **P2** | **Audit Legacy Unity Game Repo & Database:** Inspect the separate *Chạm* game backend repository and database before merging into `eco-api`. | User provides the legacy game DB schema using the same `db_blueprint` SQL query used for Supabase; audit tables/endpoints, design the data migration script into `game.*`, define the account-linking strategy tying legacy game accounts to `identity.users`, and produce a Unity client endpoint cutover/rollback plan. |
-| **BE-09** | **P2** | **Implement `Modules.Game` (`game.*`):** Unify Unity Game *Chạm* backend & Web profile stats. | Build `player_profiles` (1–1 logical link to `identity.users.id`), **Server-Authoritative** economy, immutable double-entry `wallets` + `wallet_ledger_entries` (`idempotency_key`), `item_catalog`, `player_inventory`, Web profile summary API, and Outbox integration for `GAME_TOPUP` & donation rewards. |
+#### `BE-00` — Rename Repo `EcoWebPage` -> `eco-api` (`Eco.sln`)
+- **Hiện trạng:** Repo backend hiện tên là `EcoWebPage` (`EcoWebPage.sln`), chưa đồng bộ với `eco-web-client` và service đích.
+- **Các bước xử lý:**
+  1. Đóng toàn bộ phiên chat Antigravity đang chạy (đổi tên thư mục local sẽ làm đổi đường dẫn workspace).
+  2. Trên GitHub, đổi tên repository `EcoWebPage` -> `eco-api` (GitHub tự redirect URL cũ).
+  3. Đổi tên thư mục local `EcoWebPage` -> `eco-api`, đổi `EcoWebPage.sln` -> `Eco.sln`, và đặt tên service Cloud Run là `eco-api`.
+  4. Mở lại workspace `eco-api`, cập nhật lệnh `dotnet build Eco.sln` / `dotnet test Eco.sln` trong `AGENTS.md`.
+- **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo` pass tại thư mục `eco-api`; Git remote mới hợp lệ.
 
-## Phase 4 — Product AI (`Modules.AI`)
-| ID | Priority | Task | Target Outcome |
-| :--- | :--- | :--- | :--- |
-| **BE-10** | **P2** | **Implement `Modules.AI` (`ai.*`):** Add production AI features using `Microsoft.Extensions.AI` + Supabase `pgvector`. | Build async Community Moderation (triggered via Outbox/Scheduler), Forest/CSR RAG Assistant (SSE streaming + citations), and Admin Analytics Copilot (read-only contract tools, per-user daily token caps). |
+#### `BE-01` — Upgrade to `.NET 10 LTS`, `Directory.Packages.props` & `Scalar.AspNetCore`
+- **Hiện trạng:** Máy dev đang chạy `.NET SDK 8.0.100`; `EcoBO.csproj` dùng `Npgsql.EntityFrameworkCore.PostgreSQL 9.0.4` lệch với `EF Core 8.0.22` trên `net8.0`; đang dùng `Swashbuckle.AspNetCore 6.4.0`.
+- **Các bước xử lý:**
+  1. Cài đặt **.NET 10 LTS SDK** (`winget install Microsoft.DotNet.SDK.10` hoặc bộ cài chính thức), kiểm chứng `dotnet --version` ra `10.x`.
+  2. Tạo `Directory.Packages.props` ở root, đồng bộ toàn bộ `<TargetFramework>net10.0</TargetFramework>`, EF Core `10.x`, Npgsql `10.x`, và `Dockerfile` sang `sdk:10.0` / `aspnet:10.0`.
+  3. Kiểm tra tương thích của package `payOS` (`1.0.9`) và EF Core Power Tools trên `.NET 10`.
+  4. Gỡ `Swashbuckle.AspNetCore`; bật Built-in OpenAPI (`Microsoft.AspNetCore.OpenApi`) + `Scalar.AspNetCore` (`/openapi/v1.json` và `/scalar/v1`) kèm `[ProducesResponseType]` chuẩn cho Postman và `openapi-typescript`.
+- **Tiêu chí hoàn thành:** Build sạch không warning lệch package; `/openapi/v1.json` và `/scalar/v1` hoạt động.
+
+#### `BE-02` — Fix AuthZ Holes (`ContactController`, `FeedbackController`), Fail-Fast Config & RFC 7807 `ProblemDetails`
+- **Hiện trạng:**
+  - `ContactController.cs`: `GET /api/contacts/{id}` và `DELETE /api/contacts/{id}` thiếu `[Authorize(Roles = "Admin")]`.
+  - `FeedbackController.cs`: Toàn bộ `GET`, `GET/{id}`, `PUT/{id}`, `DELETE/{id}` **thiếu `[Authorize(Roles = "Admin")]`**; dòng 1–2 bị trùng `using EcoBO.DTO.Feedback;`.
+  - `EcoAPI/Program.cs` thiếu fail-fast check `JwtSettings`; `CommunityService.cs:72` ném `new Exception(...)` (HTTP 500 thay vì 404); trả lỗi lẫn VN/EN và lộ `ex.Message`; còn sót `WeatherForecast*` và field thừa `_checksumKey`.
+- **Các bước xử lý:**
+  1. Gắn `[Authorize(Roles = "Admin")]` cho mọi endpoint quản trị ở `ContactController` và `FeedbackController` (giữ `POST` public); xóa `using` trùng và `WeatherForecast*` + `_checksumKey`.
+  2. Cấu hình `Options` với `ValidateDataAnnotations().ValidateOnStart()` cho `JwtOptions`, `PayOSOptions`, `CloudinaryOptions`.
+  3. Thêm `FluentValidation` và Global `IExceptionHandler` trả chuẩn RFC 7807 `ProblemDetails` (100% `errorCode` và `detail` tiếng Anh, không lộ `ex.Message`).
+- **Tiêu chí hoàn thành:** Test 401/403 pass cho user thường gọi Admin routes; khởi động thiếu config lỗi ngay lập tức; toàn bộ error response theo RFC 7807.
+
+#### `BE-03` — Fix PayOS Webhook Integrity, Hardcoded URLs & Idempotency
+- **Hiện trạng:** `PayOSService.VerifyAndProcessWebhook` nuốt exception trong `catch` rồi `DonationController` trả **`200 OK`** cho PayOS kể cả khi chữ ký/DB lỗi; `DonationController.cs` hardcode `returnUrl`/`cancelUrl` cũ; chưa có `Idempotency-Key` và log webhook thô.
+- **Các bước xử lý:**
+  1. Bỏ `try/catch` nuốt lỗi trong xử lý webhook: xác thực chữ ký HMAC thất bại -> trả `400`/`401`; lỗi DB -> throw/trả `500` để PayOS tự retry.
+  2. Đưa `ReturnUrl` / `CancelUrl` vào `PayOSOptions` (đọc từ env/Secret Manager).
+  3. Bắt buộc `Idempotency-Key` khi tạo intent, lưu raw JSONB vào `payments.webhook_events`, kiểm tra `channel` (`WEB`/`ANDROID`/`IOS`/`PC`) và `UNIQUE (provider, external_transaction_id)`.
+- **Tiêu chí hoàn thành:** Unit/Integration tests chứng minh chữ ký sai không trả `200 OK`, webhook lặp lại chỉ ghi nhận 1 lần.
+
+#### `BE-04` — Eliminate N+1 Queries in `CommunityService`
+- **Hiện trạng:** `CommunityService.GetPostsAsync` gọi 2 query DB (`GetHashtagsByPostIdAsync` + `GetInteractionAsync`) cho mỗi bài trong vòng `foreach` (20 bài = 41 SQL); dòng 160 còn `// TODO: Update usage count`.
+- **Các bước xử lý:**
+  1. Thêm batch repository queries (`GetHashtagsByPostIdsAsync`, `GetLikedPostIdsAsync`) dùng `Contains` + `AsNoTracking()` (chỉ ~3 query cố định mỗi trang).
+  2. Hoàn thiện tăng/giảm `usage_count` của hashtag khi tạo/xóa bài viết.
+- **Tiêu chí hoàn thành:** Số SQL query trên mỗi request `GetPostsAsync` là hằng số O(1) bất kể `pageSize`.
+
+#### `BE-04b` — 2-Tier Strategy/Adapter Abstraction & Naming Standardization
+- **Hiện trạng:** `IPayOSService`/`PayOSService` gộp thanh toán với lịch sử donation và để lọt `Net.payOS.Types.WebhookType` vào `DonationController`; `IMediaService` trả thẳng `CloudinaryDotNet.Actions.ImageUploadResult`/`VideoUploadResult`/`DeletionResult` ra `MediaController` (và nhận video 50MB vượt trần 32MB Cloud Run); các tên `*Settings`, `{oderCode}`, `VerifyAndProcessWebhook`, `PostDTOs.cs`, `Transactionhistory`, `DonationController.Donation`, `*FilterParam`, `Interface/` vs `Interfaces/`, `Models/` vs `Entities/`, file nhiều class (`AuthRequests.cs` 8 class, `DashboardResponse.cs` 3 class), và động từ CRUD không đồng nhất.
+- **Các bước xử lý:**
+  1. Tách thanh toán theo chuẩn Strategy/Adapter 2 tầng: `PaymentsController` + `PaymentWebhooksController` (`/api/v1/webhooks/payments/{provider}`), `IPaymentService`, `ICheckoutPaymentGateway`, `IPaymentGatewayResolver`, chừa `IIapReceiptVerifier` (interface cho Mobile IAP, chưa implement), `PayOSPaymentGateway` + `PayOSOptions`; chuyển `GetPublicDonationHistoryAsync` về `IDonationService`; bỏ `WebhookType` khỏi Controller.
+  2. Bọc `IMediaService` thành `IMediaUploadSigner` + `CloudinaryMediaStorage` + `CloudinaryOptions` (trả DTO nội bộ, không trả SDK `*Result`).
+  3. Đổi toàn bộ `*Settings` -> `*Options` (`PayOSOptions`, `CloudinaryOptions`, `SmtpEmailOptions`, `GoogleOAuthOptions`, `JwtOptions`); đặt adapter `SmtpMailKitEmailSender` (`IEmailSender`), `GoogleAuthProvider` (`ISocialAuthProvider`).
+  4. Sửa tên & cấu trúc: `{oderCode}` -> `{orderCode}`, `VerifyAndProcessWebhook` -> `VerifyAndProcessWebhookAsync`, `PostDTOs.cs` -> `PostDto.cs`, `Transactionhistory` -> `PaymentIntent` / `Donation`, `DonationController.Donation(...)` -> `CreatePaymentIntentAsync` / `CreateDonationAsync`, chuẩn hóa `*FilterParam`/`*FilterRequest` -> `*Query`/`*Request` & `*Response`, đồng bộ `Interfaces/` & `Entities/`, tách `AuthRequests.cs` & `DashboardResponse.cs` thành 1 file/class, thống nhất động từ (`Create/Update/Delete` ở Service; `Add/Update/Remove/GetById` ở Repository).
+- **Tiêu chí hoàn thành:** 0 kiểu SDK bên thứ ba xuất hiện ở Controllers/Interfaces; `dotnet build` pass 100%.
+
+#### `BE-05` — Decouple Domain/BO, Direct Signed Upload & Test/CI Harness
+- **Hiện trạng:** `EcoBO.csproj` chứa `CloudinaryDotNet`, `payOS`, `JwtBearer`, EF Design; upload media đi qua API RAM; chưa có test project hay GitHub Actions.
+- **Các bước xử lý:**
+  1. Gỡ sạch SDK hạ tầng khỏi `EcoBO`/Domain/Contracts.
+  2. Triển khai `POST /api/v1/media/upload-signature` (`IMediaUploadSigner`) để trình duyệt upload thẳng lên Cloudinary (tránh trần 32MB Cloud Run).
+  3. Tạo `tests/` (`xUnit` + `WebApplicationFactory` + **Testcontainers PostgreSQL** + **`NetArchTest`** kiểm tra ranh giới module) và `.github/workflows/ci.yml` + `Gitleaks` + `Dependabot`.
+- **Tiêu chí hoàn thành:** CI chạy pass build, unit/integration tests, `NetArchTest` và secret scan trên mọi PR.
+
+---
+
+### Phase 2 — DB-First 6-Schema Rebuild, Modular Monolith & Cloud Run
+
+#### `BE-06` — Execute 6-Schema DB-First Rebuild (`DATABASE_DESIGN.md`)
+- **Hiện trạng:** 12 bảng hiện tại dính 10 lỗi (không có RLS, `double` tiền tệ, 5 FK chéo schema, `verification_codes` ở DB, `"PascalCase"` có ngoặc kép, `timestamp without time zone`, 5 index trùng, `web_logs` phình 500MB).
+- **Các bước xử lý:**
+  1. Viết versioned SQL migrations trong `database/migrations/` cho 6 schemas (`identity`, `payments`, `donations`, `community`, `game`, `ai`) + `shared` (gồm `channel` & `UNIQUE(provider, external_transaction_id)` trên `payments.payment_intents`).
+  2. Tách `efpt.config.json` riêng cho từng module (`DbContext` độc lập theo schema).
+  3. Bật RLS `deny-all` trên toàn bộ bảng, bỏ expose các schema nghiệp vụ trong Supabase Data API, cấu hình connection string `:6543` với `Max Auto Prepare=0; No Reset On Close=true;`.
+- **Tiêu chí hoàn thành:** Migration chạy sạch trên Testcontainers & Supabase; `NetArchTest` & SQL verify 0 cross-schema FKs và 100% bảng bật RLS.
+
+#### `BE-07` — Restructure `eco-api` (`Eco.sln`), Consolidate `Modules.Identity` & Safely Delete `EcoIdentity`
+- **Hiện trạng:** `EcoIdentity` chạy rời, lưu OTP trong Postgres và Refresh Token dạng thô.
+- **Các bước xử lý:**
+  1. Tái cấu trúc `eco-api` (`Eco.sln`) thành `Host`, `SharedKernel`, và các module `Identity`, `Payments`, `Donations`, `Community`.
+  2. Chuyển toàn bộ Auth/JWT `HS256`/Google OAuth từ `EcoIdentity` vào `Modules.Identity`; bổ sung Refresh Token Rotation + `family_id` reuse detection, **`.NET 10 HybridCache` + Upstash Redis Free** cho OTP (`HMAC-SHA256`, 5 phút) & Rate Limit, `SmtpMailKitEmailSender` cổng `587` `StartTls`, và `shared.audit_logs`.
+  3. **Quy trình XÓA AN TOÀN 4 bước `EcoIdentity`:**
+     - Bước 1: Xác nhận `Modules.Identity` chạy ổn định trên Cloud Run cho cả `eco-web-client` và Unity Game *Chạm*.
+     - Bước 2: Xuất 1 file dự phòng ngoài workspace: `git -C EcoIdentity bundle create ..\..\EcoIdentity-backup.bundle --all`.
+     - Bước 3: Xóa service `EcoIdentity` trên Render.
+     - Bước 4: Xóa repo `EcoIdentity` trên GitHub, xóa thư mục local `EcoIdentity` và gỡ khỏi Antigravity workspace.
+- **Tiêu chí hoàn thành:** Web & Unity đăng nhập/refresh/OTP chạy 100% qua `eco-api`; `EcoIdentity` được gỡ sạch an toàn sau backup.
+
+#### `BE-08` — Deploy `eco-api` to Google Cloud Run (`asia-southeast1`) & Shut Down Render
+- **Hiện trạng:** Đang chạy trên Render Free (750h/tháng, 512MB RAM, ngủ đông ~50s).
+- **Các bước xử lý:**
+  1. Chuẩn hóa `Dockerfile` (`.NET 10`, port `8080`, non-root user) và hướng dẫn từng bước cấu hình GCP: bật Cloud Run + Secret Manager + Cloud Scheduler, đặt `max-instances=1` (hoặc 2) và Billing Budget Alert chống phát sinh phí.
+  2. Nạp toàn bộ secret (`ConnectionStrings__DefaultConnection`, `JwtOptions__Key`, `PayOSOptions__*`, `CloudinaryOptions__*`, `UpstashRedis__*`, `SmtpEmailOptions__*`) vào Google Secret Manager.
+  3. Tạo endpoint `/internal/jobs/{process-outbox,reconcile-payments}` bảo vệ bằng Google Cloud IAM OIDC Token (hoặc Secret Header) + đặt lịch **Cloud Scheduler** (hoặc `pg_cron`) kích hoạt định kỳ.
+  4. Thiết lập `pg_cron` dọn `outbox_messages` > 14 ngày & `audit_logs` > 90 ngày; thêm GitHub Actions backup `pg_dump` (mã hóa) hàng tuần; bật **Sentry Free + Serilog**.
+  5. Sau khi Cloud Run chạy ổn định trên production, **tắt và xóa toàn bộ các service còn lại trên Render**.
+- **Tiêu chí hoàn thành:** `eco-api` phục vụ ổn định trên `*.run.app` với Sentry + Scheduler jobs hoạt động; tài khoản Render sạch service.
+
+---
+
+### Phase 3 — Unity Game (*Chạm*) Integration (`Modules.Game`)
+
+#### `BE-09a` — Audit Legacy Unity *Chạm* Game Repo & DB
+- **Hiện trạng:** Game Unity *Chạm* đang chạy backend & database tách biệt với hệ thống web.
+- **Các bước xử lý:**
+  1. User chạy câu SQL `db_blueprint` trên DB game cũ và gửi kết quả JSON (cùng danh sách endpoint hiện tại của Unity client).
+  2. Audit schema/endpoints, viết script migrate dữ liệu sang `game.*` (`player_profiles`, `wallets`, `player_inventory`).
+  3. Thiết kế chiến lược liên kết tài khoản game cũ với `identity.users` và kế hoạch cutover/rollback endpoint cho Unity client.
+- **Tiêu chí hoàn thành:** Spec `docs/specs/game-audit-and-migration.md` được `APPROVED` trước khi code `Modules.Game`.
+
+#### `BE-09` — Implement `Modules.Game` (`game.*`, Server-Authoritative)
+- **Hiện trạng:** Chưa tích hợp dữ liệu game vào `eco-api`.
+- **Các bước xử lý:**
+  1. Xây dựng `player_profiles` (1–1 logic với `identity.users.id`, hiển thị cả trên Unity lẫn Web profile), `wallets`, `wallet_ledger_entries` bất biến (`idempotency_key`), `item_catalog`, `player_inventory`.
+  2. Áp dụng nguyên tắc **Server-Authoritative**: mọi giao dịch mua vật phẩm/cộng thưởng tính toán nguyên tử trên server.
+  3. Lắng nghe `PaymentSucceededIntegrationEvent` (`GAME_TOPUP` và `DONATION` rewards) qua Outbox/Inbox để cộng `ECO_COIN` / huy hiệu tự động.
+- **Tiêu chí hoàn thành:** Integration tests chứng minh mua đồ đồng thời không gây âm xu hoặc nhân đôi vật phẩm; nạp tiền PayOS cộng xu chính xác.
+
+---
+
+### Phase 4 — Product AI (`Modules.AI`)
+
+#### `BE-10` — Implement `Modules.AI` (`ai.*` + `Microsoft.Extensions.AI`)
+- **Hiện trạng:** Chưa có tính năng AI trong sản phẩm.
+- **Các bước xử lý:**
+  1. Cài đặt `Microsoft.Extensions.AI` cùng `ai.*` (`knowledge_documents`, `knowledge_chunks` dùng Supabase `pgvector` HNSW, `moderation_logs`, `usage_logs`).
+  2. Triển khai **Async Community Moderation** qua Outbox/Scheduler (không block request đăng bài).
+  3. Triển khai **Forest/CSR RAG Assistant** (SSE streaming + citations) và **Admin Analytics Copilot** (chỉ gọi read-only Contracts, không sinh SQL thô) kèm hạn mức token ngày/user.
+- **Tiêu chí hoàn thành:** Moderation, RAG streaming và Copilot chạy ổn định trong giới hạn token/rate-limit.

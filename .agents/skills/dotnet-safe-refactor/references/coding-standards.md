@@ -1,20 +1,27 @@
 # .NET 10 & DB-First Coding Standards (`eco-api`)
 
-## 1. Naming, Language & Project Hygiene (100% English)
-- **DO:** Use English for all C# symbols (`PascalCase`), SQL tables/columns (`snake_case` lowercase without quotes), routes (`/api/v1/kebab-case`), and API error codes/messages (`AUTH_INVALID_CREDENTIALS`, `PAYMENT_ORDER_NOT_FOUND`).
-- **DON'T:** Mix Vietnamese and English in API responses (`"Post created successfully"` vs `"Bình luận thành công"`), misspell route parameters (`{oderCode}` -> `{orderCode}`), or mix `Interface/` vs `Interfaces/` and `Models/` vs `Entities/`.
+## 1. Naming, Verbs & File Organization (100% English)
+| Concept | DO (Standard) | DON'T (Anti-Pattern) |
+| :--- | :--- | :--- |
+| **Config Classes** | `*Options` (`PayOSOptions`, `CloudinaryOptions`, `SmtpEmailOptions`, `GoogleOAuthOptions`, `JwtOptions`) | `*Settings` |
+| **DTO Files & Suffixes** | 1 class/file; `*Request`, `*Query`, `*Response`, `*Dto` (`PostDto.cs`, `ContactQuery.cs`) | Multi-class files (`AuthRequests.cs`, `DashboardResponse.cs`), `PostDTOs.cs`, `*FilterParam` |
+| **Folders & Entities** | Consistent `Interfaces/`, `Entities/`, `DTOs/`, `PaymentIntent` / `Donation` | Mixing `Interface/` vs `Interfaces/`, `Models/` vs `Entities/`, `Transactionhistory` |
+| **Method Verbs & Routes** | Services: `Create/Update/Delete*Async`; Repos: `Add/Update/Remove/GetByIdAsync`; `{orderCode}` | `DonationController.Donation`, missing `Async` (`VerifyAndProcessWebhook`), `{oderCode}` |
+| **Error Language** | 100% English `errorCode` + `ProblemDetails` (`AUTH_INVALID_CREDENTIALS`, `PAYMENT_ORDER_NOT_FOUND`) | Mixing VN/EN messages (`"Post created successfully"` vs `"Bình luận thành công"`) |
 
-## 2. Error Handling & Security
-- **DO:** Use `Result<T>` + Global `IExceptionHandler` returning RFC 7807 `ProblemDetails` with `errorCode`. Validate inputs via `FluentValidation` and configs via `ValidateDataAnnotations().ValidateOnStart()`.
-- **DO:** Protect every admin/private endpoint with `[Authorize(Roles/Policy)]`, and protect `/internal/jobs/*` with Google Cloud IAM / OIDC token or Secret Manager header.
-- **DON'T:** Swallow exceptions inside `catch` and return `200 OK` (fatal in `PayOSService.VerifyAndProcessWebhook`), leak raw `ex.Message` in 500s, or hardcode redirect URLs in controllers.
+## 2. 2-Tier Strategy / Adapter Naming (Vendor Isolation)
+| Concern | Vendor-Agnostic Tier (`Application / Contracts / API`) | Vendor Adapter & Options (`Infrastructure`) |
+| :--- | :--- | :--- |
+| **Payments** | `PaymentsController`, `PaymentWebhooksController` (`/api/v1/webhooks/payments/{provider}`), `IPaymentService`, `ICheckoutPaymentGateway`, `IPaymentGatewayResolver`, `IIapReceiptVerifier` | `PayOSPaymentGateway` + `PayOSOptions` |
+| **Media** | `IMediaUploadSigner` (returns signed params; never expose `ImageUploadResult`) | `CloudinaryMediaStorage` + `CloudinaryOptions` |
+| **Email & OAuth** | `IEmailSender`, `ISocialAuthProvider` | `SmtpMailKitEmailSender` + `SmtpEmailOptions`, `GoogleAuthProvider` + `GoogleOAuthOptions` |
 
-## 3. EF Core 10, Npgsql 10 & Supabase Pooler
-- **DO:** Use `AsNoTracking()` on read queries and batch lookups (`Where(x => ids.Contains(x.Id))`) to avoid N+1 loops (fix `CommunityService.GetPostsAsync`).
-- **DO:** Configure Supabase Transaction Pooler (`:6543`) with `Max Auto Prepare=0; No Reset On Close=true;` in connection options to prevent `42P05` prepared statement errors.
-- **DON'T:** Reference infrastructure SDKs (`CloudinaryDotNet`, `payOS`, `JwtBearer`, EF Design) in Domain/BO/Contracts assemblies.
+## 3. Error Handling & Security
+- **DO:** Use `Result<T>` + Global `IExceptionHandler` returning RFC 7807 `ProblemDetails`. Validate inputs via `FluentValidation` and options via `ValidateDataAnnotations().ValidateOnStart()`.
+- **DO:** Protect every admin/private endpoint with `[Authorize(Roles/Policy)]`, and `/internal/jobs/*` with OIDC token / Secret Manager header.
+- **DON'T:** Swallow exceptions in `catch` returning `200 OK` (fatal in PayOS webhook), leak raw `ex.Message` in 500s, hardcode redirect URLs, or pass SDK types (`WebhookType`, `ImageUploadResult`) into Controllers/Interfaces.
 
-## 4. Database, Money & Cloud Run Safety
-- **DO:** Use `BIGINT` (VND / `ECO_COIN`) or `NUMERIC(18,2)` with `CHECK` constraints for money, `TIMESTAMPTZ NOT NULL DEFAULT now()` for audit timestamps, and immutable `wallet_ledger_entries` + `idempotency_key` for `Server-Authoritative` game economy.
-- **DO:** Keep zero physical cross-schema Foreign Keys; enable RLS `deny-all` on all tables; generate Direct Signed Upload signatures for Cloudinary (bypassing Cloud Run's 32MB limit); send `MailKit` via port `587` (`StartTls`) behind `IEmailSender` without unawaited `Task.Run`.
-- **DON'T:** Use `double`/`float` for money, store OTPs in PostgreSQL (use `HybridCache` + Upstash Redis), or rely on in-process background loops assuming always-on CPU on Cloud Run.
+## 4. EF Core 10, DB-First & Cloud Run Safety
+- **DO:** `AsNoTracking()` on reads; batch lookups (`Contains`/`ANY`) to eliminate N+1; configure Supabase Pooler `:6543` with `Max Auto Prepare=0; No Reset On Close=true;`.
+- **DO:** Author versioned SQL migrations in `database/migrations/`, use `BIGINT`/`NUMERIC` for money, `TIMESTAMPTZ NOT NULL DEFAULT now()`, `channel` + `UNIQUE(provider, external_transaction_id)` on `payment_intents`, immutable `wallet_ledger_entries` (`idempotency_key`), zero cross-schema FKs, and RLS `deny-all`.
+- **DON'T:** Reference infrastructure SDKs in Domain/BO/Contracts, use `double` for money, store OTPs in Postgres (use `HybridCache` + Upstash Redis), or rely on long-lived in-process background loops on Cloud Run.
