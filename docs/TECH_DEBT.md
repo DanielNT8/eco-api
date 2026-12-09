@@ -26,13 +26,13 @@
 
 ### Phase 1 — Stabilize Core, Security, `.NET 10 LTS` & Abstractions
 
-#### `BE-00` — Rename Repo `EcoWebPage` -> `eco-api` (`Eco.sln`)
-- **Hiện trạng:** Repo backend hiện tên là `EcoWebPage` (`EcoWebPage.sln`), chưa đồng bộ với `eco-web-client` và service đích.
+#### `BE-00` — Rename Repo `EcoWebPage` -> `eco-api` (`Eco.sln`) *[In-Session: DONE | Offline Folder/GitHub: Pending]*
+- **Hiện trạng:** `EcoWebPage.sln` đã đổi thành `Eco.sln` và lệnh `AGENTS.md` / skill / spec template đã cập nhật. Phần còn lại là đổi tên repo trên GitHub và thư mục local (không làm trong lúc Antigravity đang mở workspace `EcoWebPage`).
 - **Các bước xử lý:**
-  1. Đóng toàn bộ phiên chat Antigravity đang chạy (đổi tên thư mục local sẽ làm đổi đường dẫn workspace).
-  2. Trên GitHub, đổi tên repository `EcoWebPage` -> `eco-api` (GitHub tự redirect URL cũ).
-  3. Đổi tên thư mục local `EcoWebPage` -> `eco-api`, đổi `EcoWebPage.sln` -> `Eco.sln`, và đặt tên service Cloud Run là `eco-api`.
-  4. Mở lại workspace `eco-api`, cập nhật lệnh `dotnet build Eco.sln` / `dotnet test Eco.sln` trong `AGENTS.md`.
+  1. `[DONE]` Đổi `EcoWebPage.sln` -> `Eco.sln` và cập nhật `AGENTS.md`, `dotnet-safe-refactor/SKILL.md`, `docs/specs/_template.md`.
+  2. Đóng Antigravity rồi đổi tên repository trên GitHub `DanielNT8/EcoWebPage` -> `eco-api` (GitHub tự redirect URL cũ).
+  3. Đổi tên thư mục local `EcoWebPage` -> `eco-api`, chạy `git remote set-url origin https://github.com/DanielNT8/eco-api.git`, và đặt tên service Cloud Run là `eco-api`.
+  4. Mở lại Antigravity tại workspace `eco-api` cho phiên Chặng 1 mới.
 - **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo` pass tại thư mục `eco-api`; Git remote mới hợp lệ.
 
 #### `BE-01` — Upgrade to `.NET 10 LTS`, `Directory.Packages.props` & `Scalar.AspNetCore`

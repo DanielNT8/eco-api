@@ -6,9 +6,9 @@
 - **Docs:** `docs/ARCHITECTURE.md`, `docs/DATABASE_DESIGN.md`, `docs/BUSINESS_LOGIC.md`, `docs/TECH_DEBT.md`, `docs/adr/`, `docs/specs/`.
 
 ## 2. Commands
-- Current Build: `dotnet build EcoWebPage.sln --nologo`
+- Current Build: `dotnet build Eco.sln --nologo`
 - Current Run: `dotnet run --project EcoAPI` (`/health`, `/swagger` -> migrating to `/scalar/v1`)
-- Test (once added): `dotnet test EcoWebPage.sln --nologo`
+- Test (once added): `dotnet test Eco.sln --nologo`
 
 ## 3. Hard Rules
 - **Spec-First:** Never implement features/refactors touching > 2 files without an `APPROVED` spec in `docs/specs/<slug>.md`.

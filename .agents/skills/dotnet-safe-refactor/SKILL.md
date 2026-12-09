@@ -16,4 +16,4 @@ Follow this behavior-preserving sequence for all backend changes:
    - Read [references/refactor-checklist.md](./references/refactor-checklist.md) whenever extracting modules, changing DB schemas, or upgrading `.NET 10` / NuGet packages.
 3. **Characterize First:** Invoke `qa-guardian` to lock current HTTP routes, status codes, and response shapes before modifying business code.
 4. **Apply Atomic Strangler Steps:** Separate structural/package moves from behavioral/bug fixes. Never mix schema changes with unrelated feature edits.
-5. **Verify & Audit:** Run `dotnet build EcoWebPage.sln --nologo` and `dotnet test` after every step; escalate `implementer`/`qa-guardian` to `inherit`/`pro` for Payment Ledger, Auth, Concurrency, or DbContext isolation slices.
+5. **Verify & Audit:** Run `dotnet build Eco.sln --nologo` and `dotnet test` after every step; escalate `implementer`/`qa-guardian` to `inherit`/`pro` for Payment Ledger, Auth, Concurrency, or DbContext isolation slices.

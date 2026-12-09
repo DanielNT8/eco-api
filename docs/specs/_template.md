@@ -30,8 +30,8 @@
 
 ## 5. Verification Commands
 ```powershell
-dotnet build EcoWebPage.sln --nologo
-dotnet test EcoWebPage.sln --nologo
+dotnet build Eco.sln --nologo
+dotnet test Eco.sln --nologo
 ```
 
 ## 6. Session Handoff Checklist
