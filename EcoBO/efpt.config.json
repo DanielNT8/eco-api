@@ -1,5 +1,5 @@
 ﻿{
-   "CodeGenerationMode": 4,
+   "CodeGenerationMode": 6,
    "ContextClassName": "EcoDbContext",
    "ContextNamespace": null,
    "FilterSchemas": false,

@@ -1,4 +1,5 @@
-﻿using EcoBO.DTO.Feedback;
+﻿using EcoBO.Common;
+using EcoBO.DTO.Feedback;
 using EcoBO.DTO.Feedback;
 using EcoService.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,7 @@ namespace EcoAPI.Controllers
         }
 
         [HttpGet]
+        [ProducesResponseType(typeof(PagedResult<FeedbackResponse>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAll([FromQuery] FeedbackFilterParam filter)
         {
             var result = await _feedbackService.GetAllAsync(filter);
@@ -24,6 +26,8 @@ namespace EcoAPI.Controllers
         }
 
         [HttpGet("{id}")]
+        [ProducesResponseType(typeof(FeedbackResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetById(Guid id)
         {
             var feedback = await _feedbackService.GetByIdAsync(id);
@@ -32,6 +36,7 @@ namespace EcoAPI.Controllers
         }
 
         [HttpPost]
+        [ProducesResponseType(StatusCodes.Status200OK)]
         public async Task<IActionResult> Create([FromBody] FeedbackRequest request)
         {
             await _feedbackService.AddAsync(request);
@@ -39,6 +44,7 @@ namespace EcoAPI.Controllers
         }
 
         [HttpPut("{id}")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
         public async Task<IActionResult> Update(Guid id, [FromBody] FeedbackRequest request)
         {
             await _feedbackService.UpdateAsync(id, request);
@@ -46,6 +52,7 @@ namespace EcoAPI.Controllers
         }
 
         [HttpDelete("{id}")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
         public async Task<IActionResult> Delete(Guid id)
         {
             await _feedbackService.DeleteAsync(id);

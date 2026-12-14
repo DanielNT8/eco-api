@@ -11,7 +11,6 @@ using EcoBO.Models;
 using EcoRepository.Repositories;
 using EcoRepository.Interfaces;
 using EcoBO.DTO.Donation;
-using EcoService.Helpers;
 using EcoBO.Settings;
 using EcoBO.DTO.PayOS;
 
@@ -76,7 +75,7 @@ namespace EcoService.Services
                 Amount = t.Amount,
                 Description = t.Description,
                 OrderCode = t.OrderCode,
-                PaidAt = t.DateTrade.ToVietnamTime()
+                PaidAt = t.DateTrade
             }).ToList();
         }
 

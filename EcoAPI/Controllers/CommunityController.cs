@@ -1,4 +1,6 @@
-﻿using EcoBO.DTO.Community.Request;
+﻿using EcoBO.Common;
+using EcoBO.DTO.Community.Request;
+using EcoBO.DTO.Community.Response;
 using EcoService.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,6 +21,7 @@ namespace EcoAPI.Controllers
 
         // GET: /api/community/posts?tag=#eco&pageIndex=1
         [HttpGet("posts")]
+        [ProducesResponseType(typeof(PagedResult<PostDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetPosts([FromQuery] PostFilterRequest filter)
         {
             Guid? userId = null;
@@ -35,6 +38,8 @@ namespace EcoAPI.Controllers
         // POST: /api/community/posts
         [Authorize]
         [HttpPost("posts")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> CreatePost([FromBody] CreatePostRequest request)
         {
             var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
@@ -45,6 +50,8 @@ namespace EcoAPI.Controllers
         // POST: /api/community/posts/{id}/like
         [Authorize]
         [HttpPost("posts/{id}/like")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> ToggleLike(Guid id)
         {
             var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
@@ -53,6 +60,7 @@ namespace EcoAPI.Controllers
         }
 
         [HttpGet("posts/{slug}")]
+        [ProducesResponseType(typeof(PostDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetPostBySlug(string slug)
         {
             Guid? userId = null;
@@ -69,6 +77,7 @@ namespace EcoAPI.Controllers
         // 5. Gợi ý Hashtag (Dùng cho Dropdown Autocomplete)
         // GET: /api/community/hashtags/search?keyword=eco
         [HttpGet("hashtags/search")]
+        [ProducesResponseType(typeof(List<HashtagDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> SearchHashtags([FromQuery] string keyword)
         {
             var result = await _service.SearchHashtagsAsync(keyword);
@@ -77,6 +86,7 @@ namespace EcoAPI.Controllers
 
         // 6. Top Trending Hashtags (Dùng cho Sidebar)
         [HttpGet("hashtags/trending")]
+        [ProducesResponseType(typeof(List<HashtagDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetTrendingHashtags()
         {
             var result = await _service.GetTrendingHashtagsAsync();
@@ -85,6 +95,7 @@ namespace EcoAPI.Controllers
 
         // 7. Lấy danh sách bình luận
         [HttpGet("posts/{postId}/comments")]
+        [ProducesResponseType(typeof(PagedResult<CommentDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetComments(Guid postId, [FromQuery] int page = 1, [FromQuery] int size = 10)
         {
             var result = await _service.GetCommentsAsync(postId, page, size);
@@ -94,6 +105,8 @@ namespace EcoAPI.Controllers
         // 8. Đăng bình luận
         [Authorize]
         [HttpPost("comments")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> CreateComment([FromBody] CreateCommentRequest request)
         {
             var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;

@@ -18,6 +18,9 @@ namespace EcoAPI.Controllers
 
         // POST: api/media/upload-image
         [HttpPost("image")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> UploadImage(IFormFile file)
         {
             if (file == null || file.Length == 0)
@@ -42,6 +45,9 @@ namespace EcoAPI.Controllers
 
         // POST: api/media/upload-video
         [HttpPost("video")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> UploadVideo(IFormFile file)
         {
             if (file == null || file.Length == 0) return BadRequest("Vui lòng chọn file video");

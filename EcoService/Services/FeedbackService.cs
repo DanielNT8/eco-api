@@ -2,7 +2,6 @@
 using EcoBO.DTO.Feedback;
 using EcoBO.Models;
 using EcoRepository.Interfaces;
-using EcoService.Helpers;
 using EcoService.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -71,7 +70,7 @@ namespace EcoService.Services
                 Message = request.Message ?? string.Empty,
                 ContactInfo = request.ContactInfo ?? string.Empty,
                 Status = "Active",
-                CreatedAt = DateTime.Now
+                CreatedAt = DateTime.UtcNow
             };
 
             await _repo.AddAsync(feedback);

@@ -1,13 +1,13 @@
 # --- DOCKERFILE CHO ECO API ---
 
 # Stage 1: Base
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 USER app
 WORKDIR /app
 EXPOSE 8080
 
 # Stage 2: Build
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
@@ -17,6 +17,8 @@ COPY ["EcoAPI/EcoAPI.csproj", "EcoAPI/"]
 COPY ["EcoBO/EcoBO.csproj", "EcoBO/"]
 COPY ["EcoRepository/EcoRepository.csproj", "EcoRepository/"]
 COPY ["EcoService/EcoService.csproj", "EcoService/"]
+COPY ["Directory.Packages.props", "./"]
+COPY ["global.json", "./"]
 
 # 2. Restore dependencies
 RUN dotnet restore "./EcoAPI/EcoAPI.csproj"

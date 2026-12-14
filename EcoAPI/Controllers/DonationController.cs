@@ -21,6 +21,9 @@ namespace EcoAPI.Controllers
 
 
         [HttpPost]
+        [ProducesResponseType(typeof(DonationResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> Donation([FromBody] DonationRequest req)
         {
             if (req.Amount <= 0)
@@ -54,6 +57,8 @@ namespace EcoAPI.Controllers
 
         // 2. Webhook nhận dữ liệu từ PayOS (Tự động chạy ngầm)
         [HttpPost("webhook")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> PayOSWebhook([FromBody] WebhookType webhookBody)
         {
             try
@@ -70,6 +75,7 @@ namespace EcoAPI.Controllers
         }
 
         [HttpGet("{oderCode}")]
+        [ProducesResponseType(typeof(PaymentLinkInformation), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetPaymentInfo(long oderCode)
         {
             var info = await _payOSService.GetPaymentInfoAsync(oderCode);
@@ -79,6 +85,8 @@ namespace EcoAPI.Controllers
 
 
         [HttpGet("history")]
+        [ProducesResponseType(typeof(IEnumerable<DonationHistoryDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetPublicDonationHistory()
         {
             try
