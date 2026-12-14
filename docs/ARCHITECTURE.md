@@ -4,7 +4,7 @@
 > **Database Blueprint & Audit:** [DATABASE_DESIGN.md](./DATABASE_DESIGN.md)
 
 ## 1. Current State (As-Is Baseline)
-- **`EcoWebPage`** (`.NET 8`): `EcoAPI` -> `EcoService` -> `EcoRepository` -> `EcoBO`. Integrates PayOS, Cloudinary, and JWT verification; queries `userservices.*` and directly scaffolds `identity.users`.
+- **`eco-api`** (`Eco.sln`, **`.NET 10 LTS`** — upgraded from `EcoWebPage` `.NET 8` in `BE-00`/`BE-01`): Currently layered `EcoAPI` -> `EcoService` -> `EcoRepository` -> `EcoBO` with Central Package Management (`Directory.Packages.props`), `global.json`, EF Core `10.0.16` + Npgsql `10.0.4`, Built-in OpenAPI (`/openapi/v1.json`, OpenAPI 3.1.1 with JWT `Bearer` transformer & `[ProducesResponseType]`) + `Scalar.AspNetCore` (`/scalar/v1`), and pure-UTC timestamps. Integrates PayOS, Cloudinary, and JWT verification; still queries `userservices.*` and scaffolds `identity.users` prior to `BE-06`/`BE-07`.
 - **`EcoIdentity`** (`.NET 8`, `LEGACY / MIGRATING`): Owns `identity.*` (JWT Issuer, Google OAuth, BCrypt, MailKit SMTP, FluentValidation).
 - **Unity Game Backend (External Legacy Repo):** Separate repo/DB for game progress & inventory, disconnected from Web identity.
 - **`eco-web-client`** (`React 19 + Vite 6 + Tailwind v4`): Public Web + Admin Portal.
@@ -56,7 +56,7 @@ flowchart LR
    - **Vendor-Specific Infrastructure Adapters & Options (`*Options` suffix):** `PayOSPaymentGateway` + `PayOSOptions`, `CloudinaryMediaStorage` + `CloudinaryOptions`, `SmtpMailKitEmailSender` + `SmtpEmailOptions`, `GoogleAuthProvider` + `GoogleOAuthOptions`.
 
 ## 4. 4-Phase Evolution Roadmap (Tracked in `docs/TECH_DEBT.md`)
-- **Phase 1:** Repo/workspace rename (`BE-00`: `EcoWebPage` -> `eco-api` / `Eco.sln`), `.NET 10 LTS` upgrade (`BE-01`), critical security/PayOS/N+1 & naming/abstraction refactors (`BE-02`–`BE-04b`), `EcoBO` decoupling, Direct Signed Upload, xUnit + Testcontainers + NetArchTest + CI (`BE-05`).
+- **Phase 1:** Repo/workspace rename (`BE-00` **[DONE]**: `EcoWebPage` -> `eco-api` / `Eco.sln`), `.NET 10 LTS` + Built-in OpenAPI (`/openapi/v1.json`) & `Scalar.AspNetCore` (`/scalar/v1`) upgrade (`BE-01` **[DONE]**), critical security/PayOS/N+1 & naming/abstraction refactors (`BE-02`–`BE-04b`), `EcoBO` decoupling, Direct Signed Upload, xUnit + Testcontainers + NetArchTest + CI (`BE-05`).
 - **Phase 2:** DB-First 6-schema rebuild (`BE-06` / `DATABASE_DESIGN.md`), Modular Monolith restructuring (`BE-07`: `Eco.sln` + `EcoIdentity` -> `Modules.Identity` + Upstash Redis OTP), Google Cloud Run deployment (`BE-08`), then safely delete `EcoIdentity` (4-step retirement with `git bundle` backup) & shut down all Render services.
 - **Phase 3:** Legacy Unity game repo/DB audit, account-linking & migration/cutover plan (`BE-09a`), followed by `Modules.Game` implementation + Outbox reward/top-up flows (`BE-09`).
 - **Phase 4:** Product AI (`BE-10`: `Modules.AI` async moderation, `pgvector` RAG, Admin Analytics Copilot).

@@ -34,6 +34,6 @@ dotnet build Eco.sln --nologo
 dotnet test Eco.sln --nologo
 ```
 
-## 6. Session Handoff Checklist
+## 6. Execution Handoff Checklist
 - [ ] User reviewed and flipped `Status` to `APPROVED`
-- [ ] Start a **fresh chat session** for execution loading ONLY this Spec + `Allowed Files`
+- [ ] Proceed directly in the current session loading this Spec + `Allowed Files` (use `/compact` only if context gets long, or open a new session only if workspace/SDK changed)

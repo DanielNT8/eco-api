@@ -6,8 +6,8 @@
 
 | ID | Phase | Priority | Title | Key Risk / Focus |
 | :--- | :---: | :---: | :--- | :--- |
-| **BE-00** | 1 | P0 | Rename `EcoWebPage` -> `eco-api` (`Eco.sln`) | Workspace path change (run with no active agent session) |
-| **BE-01** | 1 | P0 | Upgrade to `.NET 10 LTS` + Built-in OpenAPI + `Scalar.AspNetCore` | Fix `Npgsql 9.0.4` vs `net8.0` drift; replace Swashbuckle |
+| **BE-00** | 1 | P0 | **[DONE]** Rename `EcoWebPage` -> `eco-api` (`Eco.sln`) | Completed: `Eco.sln`, local `eco-api` folder & GitHub remote synced |
+| **BE-01** | 1 | P0 | **[DONE]** Upgrade to `.NET 10 LTS` + Built-in OpenAPI + `Scalar.AspNetCore` | Completed: `net10.0`, CPM, `/openapi/v1.json` + `/scalar/v1`, pure-UTC |
 | **BE-02** | 1 | P0 | Fix `ContactController` & `FeedbackController` AuthZ + `ProblemDetails` | Unauthenticated admin endpoints + raw exception leaks |
 | **BE-03** | 1 | P0 | Fix PayOS Webhook Swallow + Hardcoded URLs + Idempotency | `200 OK` returned on signature/DB failure |
 | **BE-04** | 1 | P1 | Eliminate N+1 Queries in `CommunityService` | 2 extra SQL queries per post in `foreach` |
@@ -26,23 +26,24 @@
 
 ### Phase 1 — Stabilize Core, Security, `.NET 10 LTS` & Abstractions
 
-#### `BE-00` — Rename Repo `EcoWebPage` -> `eco-api` (`Eco.sln`) *[In-Session: DONE | Offline Folder/GitHub: Pending]*
-- **Hiện trạng:** `EcoWebPage.sln` đã đổi thành `Eco.sln` và lệnh `AGENTS.md` / skill / spec template đã cập nhật. Phần còn lại là đổi tên repo trên GitHub và thư mục local (không làm trong lúc Antigravity đang mở workspace `EcoWebPage`).
+#### `BE-00` — Rename Repo `EcoWebPage` -> `eco-api` (`Eco.sln`) *[DONE]*
+- **Hiện trạng:** Hoàn tất toàn bộ Chặng 0: đã đổi `EcoWebPage.sln` -> `Eco.sln`, đổi tên GitHub repo & thư mục local sang `eco-api`, cập nhật `origin` thành `https://github.com/DanielNT8/eco-api.git` và push xong.
 - **Các bước xử lý:**
   1. `[DONE]` Đổi `EcoWebPage.sln` -> `Eco.sln` và cập nhật `AGENTS.md`, `dotnet-safe-refactor/SKILL.md`, `docs/specs/_template.md`.
-  2. Đóng Antigravity rồi đổi tên repository trên GitHub `DanielNT8/EcoWebPage` -> `eco-api` (GitHub tự redirect URL cũ).
-  3. Đổi tên thư mục local `EcoWebPage` -> `eco-api`, chạy `git remote set-url origin https://github.com/DanielNT8/eco-api.git`, và đặt tên service Cloud Run là `eco-api`.
-  4. Mở lại Antigravity tại workspace `eco-api` cho phiên Chặng 1 mới.
+  2. `[DONE]` Đóng Antigravity rồi đổi tên repository trên GitHub `DanielNT8/EcoWebPage` -> `eco-api` (GitHub tự redirect URL cũ).
+  3. `[DONE]` Đổi tên thư mục local `EcoWebPage` -> `eco-api`, chạy `git remote set-url origin https://github.com/DanielNT8/eco-api.git`, và đặt tên service Cloud Run là `eco-api`.
+  4. `[DONE]` Mở lại Antigravity tại workspace `eco-api` cho phiên Chặng 1 mới.
 - **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo` pass tại thư mục `eco-api`; Git remote mới hợp lệ.
 
-#### `BE-01` — Upgrade to `.NET 10 LTS`, `Directory.Packages.props` & `Scalar.AspNetCore`
-- **Hiện trạng:** Máy dev đang chạy `.NET SDK 8.0.100`; `EcoBO.csproj` dùng `Npgsql.EntityFrameworkCore.PostgreSQL 9.0.4` lệch với `EF Core 8.0.22` trên `net8.0`; đang dùng `Swashbuckle.AspNetCore 6.4.0`.
+#### `BE-01` — Upgrade to `.NET 10 LTS`, `Directory.Packages.props` & `Scalar.AspNetCore` *[DONE]*
+- **Hiện trạng:** Hoàn tất nâng cấp toàn bộ `Eco.sln` lên `.NET 10 LTS` (`10.0.405`, khóa bởi `global.json`), quản lý gói tập trung qua `Directory.Packages.props` (`CentralPackageTransitivePinningEnabled=true`, ghim chính xác `EF Core 10.0.16`, `Npgsql 10.0.4`, `Microsoft.AspNetCore.OpenApi 10.0.16`, `Scalar.AspNetCore 2.21.0`, `payOS 1.0.9`), chuẩn hóa `Dockerfile` (`aspnet:10.0` / `sdk:10.0`), `efpt.config.json` (`CodeGenerationMode: 6`), chuẩn hóa Pure-UTC (xóa `ToVietnamTime()`, `FeedbackService` dùng `DateTime.UtcNow`), và gắn `[ProducesResponseType]` trên 7 controller đang hoạt động.
 - **Các bước xử lý:**
-  1. Cài đặt **.NET 10 LTS SDK** (`winget install Microsoft.DotNet.SDK.10` hoặc bộ cài chính thức), kiểm chứng `dotnet --version` ra `10.x`.
-  2. Tạo `Directory.Packages.props` ở root, đồng bộ toàn bộ `<TargetFramework>net10.0</TargetFramework>`, EF Core `10.x`, Npgsql `10.x`, và `Dockerfile` sang `sdk:10.0` / `aspnet:10.0`.
-  3. Kiểm tra tương thích của package `payOS` (`1.0.9`) và EF Core Power Tools trên `.NET 10`.
-  4. Gỡ `Swashbuckle.AspNetCore`; bật Built-in OpenAPI (`Microsoft.AspNetCore.OpenApi`) + `Scalar.AspNetCore` (`/openapi/v1.json` và `/scalar/v1`) kèm `[ProducesResponseType]` chuẩn cho Postman và `openapi-typescript`.
-- **Tiêu chí hoàn thành:** Build sạch không warning lệch package; `/openapi/v1.json` và `/scalar/v1` hoạt động.
+  1. `[DONE]` Cài đặt **.NET 10 LTS SDK** (`10.0.405`) và thêm `global.json` (`10.0.100`, `rollForward: latestFeature`).
+  2. `[DONE]` Tạo `Directory.Packages.props` ở root (ghim phiên bản cố định, tránh lỗi `NU1011`), đồng bộ 4 `.csproj` sang `net10.0`, nâng `Dockerfile` sang `sdk:10.0` / `aspnet:10.0` (`COPY Directory.Packages.props` & `global.json` trước `dotnet restore`).
+  3. `[DONE]` Kiểm chứng tương thích `payOS 1.0.9`, `InvariantGlobalization=true` + `Npgsql 10` (`/health` `200 Healthy`), Docker build (`eco-api:net10-check`), và cập nhật `EcoBO/efpt.config.json` sang `CodeGenerationMode: 6`.
+  4. `[DONE]` Gỡ `Swashbuckle.AspNetCore`; bật Built-in OpenAPI + `Scalar.AspNetCore` kèm `BearerSecuritySchemeTransformer` (`Microsoft.OpenApi` v2) và `[ProducesResponseType]` trên 7 controller.
+- **API Contract Sync (`api-contract-sync` -> `FE-05`):** Đường dẫn OpenAPI 3.1.1 chính thức của `eco-api` là **`/openapi/v1.json`** (thay thế `/swagger/v1/swagger.json`), UI tại **`/scalar/v1`**. `eco-web-client` sẽ dùng `/openapi/v1.json` làm nguồn sinh type `openapi-typescript` ở `FE-05`.
+- **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo -c Release`, `/openapi/v1.json`, `/scalar/v1`, `/health` (`200 Healthy`), và `docker build` đều PASS.
 
 #### `BE-02` — Fix AuthZ Holes (`ContactController`, `FeedbackController`), Fail-Fast Config & RFC 7807 `ProblemDetails`
 - **Hiện trạng:**
