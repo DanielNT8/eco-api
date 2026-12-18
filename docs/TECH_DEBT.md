@@ -8,7 +8,7 @@
 | :--- | :---: | :---: | :--- | :--- |
 | **BE-00** | 1 | P0 | **[DONE]** Rename `EcoWebPage` -> `eco-api` (`Eco.sln`) | Completed: `Eco.sln`, local `eco-api` folder & GitHub remote synced |
 | **BE-01** | 1 | P0 | **[DONE]** Upgrade to `.NET 10 LTS` + Built-in OpenAPI + `Scalar.AspNetCore` | Completed: `net10.0`, CPM, `/openapi/v1.json` + `/scalar/v1`, pure-UTC |
-| **BE-02** | 1 | P0 | Fix `ContactController` & `FeedbackController` AuthZ + `ProblemDetails` | Unauthenticated admin endpoints + raw exception leaks |
+| **BE-02** | 1 | P0 | **[DONE]** Fix `ContactController` & `FeedbackController` AuthZ + `ProblemDetails` | Completed: Admin AuthZ, fail-fast `*Options`, `FluentValidation`, 22 RFC 7807 `ErrorCodes`, `EcoAPI.Tests` (`35/35`) |
 | **BE-03** | 1 | P0 | Fix PayOS Webhook Swallow + Hardcoded URLs + Idempotency | `200 OK` returned on signature/DB failure |
 | **BE-04** | 1 | P1 | Eliminate N+1 Queries in `CommunityService` | 2 extra SQL queries per post in `foreach` |
 | **BE-04b** | 1 | P1 | 2-Tier Strategy/Adapter Abstraction & Naming Standardization | Decouple PayOS/Cloudinary SDKs; unify DTO/folder/verb names |
@@ -45,16 +45,14 @@
 - **API Contract Sync (`api-contract-sync` -> `FE-05`):** Đường dẫn OpenAPI 3.1.1 chính thức của `eco-api` là **`/openapi/v1.json`** (thay thế `/swagger/v1/swagger.json`), UI tại **`/scalar/v1`**. `eco-web-client` sẽ dùng `/openapi/v1.json` làm nguồn sinh type `openapi-typescript` ở `FE-05`.
 - **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo -c Release`, `/openapi/v1.json`, `/scalar/v1`, `/health` (`200 Healthy`), và `docker build` đều PASS.
 
-#### `BE-02` — Fix AuthZ Holes (`ContactController`, `FeedbackController`), Fail-Fast Config & RFC 7807 `ProblemDetails`
-- **Hiện trạng:**
-  - `ContactController.cs`: `GET /api/contacts/{id}` và `DELETE /api/contacts/{id}` thiếu `[Authorize(Roles = "Admin")]`.
-  - `FeedbackController.cs`: Toàn bộ `GET`, `GET/{id}`, `PUT/{id}`, `DELETE/{id}` **thiếu `[Authorize(Roles = "Admin")]`**; dòng 1–2 bị trùng `using EcoBO.DTO.Feedback;`.
-  - `EcoAPI/Program.cs` thiếu fail-fast check `JwtSettings`; `CommunityService.cs:72` ném `new Exception(...)` (HTTP 500 thay vì 404); trả lỗi lẫn VN/EN và lộ `ex.Message`; còn sót `WeatherForecast*` và field thừa `_checksumKey`.
+#### `BE-02` — Fix AuthZ Holes (`ContactController`, `FeedbackController`), Fail-Fast `*Options` & RFC 7807 `ProblemDetails` *[DONE]*
+- **Hiện trạng:** Hoàn tất toàn bộ hạng mục bảo mật và chuẩn hóa lỗi tầng API: đã gắn `[Authorize(Roles = "Admin")]` cho `ContactController` (`GET/{id}`, `DELETE/{id}`) và `FeedbackController` (`GET`, `GET/{id}`, `PUT/{id}`, `DELETE/{id}` — giữ `POST` public), sửa parse claim `Guid.TryParse` ở `CommunityController` & `EventController`, xóa `WeatherForecast*`, `_checksumKey` và `using` trùng; nâng cấp `EcoBO/Options/{JwtOptions,PayOSOptions,CloudinaryOptions,DatabaseOptions}` kèm `ValidateDataAnnotations().ValidateOnStart()` (`JwtOptions.Key` `[MinLength(32)]`) và cấu hình `JwtBearerOptions` qua `IOptions<JwtOptions>`; thêm `FluentValidation` (`ValidationActionFilter` + 10 validator), `GlobalExceptionHandler` (`IExceptionHandler`), `UseStatusCodePages`, và 22 mã `ErrorCodes` tiếng Anh chuẩn RFC 7807 `ProblemDetails` (đã đồng bộ 1-to-1 với `eco-web-client` ở `FE-02`).
 - **Các bước xử lý:**
-  1. Gắn `[Authorize(Roles = "Admin")]` cho mọi endpoint quản trị ở `ContactController` và `FeedbackController` (giữ `POST` public); xóa `using` trùng và `WeatherForecast*` + `_checksumKey`.
-  2. Cấu hình `Options` với `ValidateDataAnnotations().ValidateOnStart()` cho `JwtOptions`, `PayOSOptions`, `CloudinaryOptions`.
-  3. Thêm `FluentValidation` và Global `IExceptionHandler` trả chuẩn RFC 7807 `ProblemDetails` (100% `errorCode` và `detail` tiếng Anh, không lộ `ex.Message`).
-- **Tiêu chí hoàn thành:** Test 401/403 pass cho user thường gọi Admin routes; khởi động thiếu config lỗi ngay lập tức; toàn bộ error response theo RFC 7807.
+  1. `[DONE]` Gắn `[Authorize(Roles = "Admin")]` cho mọi endpoint quản trị ở `ContactController` và `FeedbackController`; xóa `using` trùng, `WeatherForecast*`, và `_checksumKey`.
+  2. `[DONE]` Đổi `*Settings` -> `*Options` (kèm section key `JwtOptions`, `PayOSOptions`, `CloudinaryOptions`), chuẩn hóa `appsettings.json` mẫu rỗng, và bật `ValidateDataAnnotations().ValidateOnStart()`.
+  3. `[DONE]` Thêm `FluentValidation` + Global `IExceptionHandler` + `JwtBearerEvents` trả chuẩn RFC 7807 `ProblemDetails` (100% `errorCode` và `detail` tiếng Anh, không lộ `ex.Message`).
+  4. `[DONE]` Dựng sớm `tests/EcoAPI.Tests` (`xUnit` + `WebApplicationFactory`, strip `secrets.json`, stub 7 service) và verify `35/35` test PASS + `/openapi/v1.json` `200 OK`.
+- **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo -c Release` (`0` lỗi), `dotnet test Eco.sln --nologo -c Release` (`35/35` PASS), `pr-reviewer` PASS, và xác thực thực tế `/health`, `/scalar/v1`, `401/403`, `400` validation, `404` đều PASS.
 
 #### `BE-03` — Fix PayOS Webhook Integrity, Hardcoded URLs & Idempotency
 - **Hiện trạng:** `PayOSService.VerifyAndProcessWebhook` nuốt exception trong `catch` rồi `DonationController` trả **`200 OK`** cho PayOS kể cả khi chữ ký/DB lỗi; `DonationController.cs` hardcode `returnUrl`/`cancelUrl` cũ; chưa có `Idempotency-Key` và log webhook thô.
@@ -76,7 +74,7 @@
 - **Các bước xử lý:**
   1. Tách thanh toán theo chuẩn Strategy/Adapter 2 tầng: `PaymentsController` + `PaymentWebhooksController` (`/api/v1/webhooks/payments/{provider}`), `IPaymentService`, `ICheckoutPaymentGateway`, `IPaymentGatewayResolver`, chừa `IIapReceiptVerifier` (interface cho Mobile IAP, chưa implement), `PayOSPaymentGateway` + `PayOSOptions`; chuyển `GetPublicDonationHistoryAsync` về `IDonationService`; bỏ `WebhookType` khỏi Controller.
   2. Bọc `IMediaService` thành `IMediaUploadSigner` + `CloudinaryMediaStorage` + `CloudinaryOptions` (trả DTO nội bộ, không trả SDK `*Result`).
-  3. Đổi toàn bộ `*Settings` -> `*Options` (`PayOSOptions`, `CloudinaryOptions`, `SmtpEmailOptions`, `GoogleOAuthOptions`, `JwtOptions`); đặt adapter `SmtpMailKitEmailSender` (`IEmailSender`), `GoogleAuthProvider` (`ISocialAuthProvider`).
+  3. Đổi toàn bộ `*Settings` còn lại -> `*Options` (`SmtpEmailOptions`, `GoogleOAuthOptions`; `PayOSOptions`/`CloudinaryOptions`/`JwtOptions` đã xong ở `BE-02`); đặt adapter `SmtpMailKitEmailSender` (`IEmailSender`), `GoogleAuthProvider` (`ISocialAuthProvider`).
   4. Sửa tên & cấu trúc: `{oderCode}` -> `{orderCode}`, `VerifyAndProcessWebhook` -> `VerifyAndProcessWebhookAsync`, `PostDTOs.cs` -> `PostDto.cs`, `Transactionhistory` -> `PaymentIntent` / `Donation`, `DonationController.Donation(...)` -> `CreatePaymentIntentAsync` / `CreateDonationAsync`, chuẩn hóa `*FilterParam`/`*FilterRequest` -> `*Query`/`*Request` & `*Response`, đồng bộ `Interfaces/` & `Entities/`, tách `AuthRequests.cs` & `DashboardResponse.cs` thành 1 file/class, thống nhất động từ (`Create/Update/Delete` ở Service; `Add/Update/Remove/GetById` ở Repository).
 - **Tiêu chí hoàn thành:** 0 kiểu SDK bên thứ ba xuất hiện ở Controllers/Interfaces; `dotnet build` pass 100%.
 
@@ -85,7 +83,7 @@
 - **Các bước xử lý:**
   1. Gỡ sạch SDK hạ tầng khỏi `EcoBO`/Domain/Contracts.
   2. Triển khai `POST /api/v1/media/upload-signature` (`IMediaUploadSigner`) để trình duyệt upload thẳng lên Cloudinary (tránh trần 32MB Cloud Run).
-  3. Tạo `tests/` (`xUnit` + `WebApplicationFactory` + **Testcontainers PostgreSQL** + **`NetArchTest`** kiểm tra ranh giới module) và `.github/workflows/ci.yml` + `Gitleaks` + `Dependabot`.
+  3. Mở rộng `tests/EcoAPI.Tests` (`xUnit` + `WebApplicationFactory` đã khởi tạo ở `BE-02`) với **Testcontainers PostgreSQL** + **`NetArchTest`** kiểm tra ranh giới module và thêm `.github/workflows/ci.yml` + `Gitleaks` + `Dependabot`.
 - **Tiêu chí hoàn thành:** CI chạy pass build, unit/integration tests, `NetArchTest` và secret scan trên mọi PR.
 
 ---
