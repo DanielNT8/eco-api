@@ -1,5 +1,6 @@
 ﻿using EcoBO.Common;
 using EcoBO.DTO.Feedback;
+using EcoBO.Exceptions;
 using EcoBO.Models;
 using EcoRepository.Interfaces;
 using EcoService.Interfaces;
@@ -79,7 +80,8 @@ namespace EcoService.Services
         public async Task UpdateAsync(Guid id, FeedbackRequest request)
         {
             var feedback = await _repo.GetByIdAsync(id);
-            if (feedback == null) throw new Exception("Feedback not found");
+            if (feedback == null)
+                throw new NotFoundException(ErrorCodes.FEEDBACK_NOT_FOUND, "Feedback not found.");
 
             feedback.UserName = request.UserName;
             feedback.Message = request.Message;
@@ -91,7 +93,8 @@ namespace EcoService.Services
         public async Task DeleteAsync(Guid id)
         {
             var feedback = await _repo.GetByIdAsync(id);
-            if (feedback == null) throw new Exception("Feedback not found");
+            if (feedback == null)
+                throw new NotFoundException(ErrorCodes.FEEDBACK_NOT_FOUND, "Feedback not found.");
 
             await _repo.DeleteAsync(feedback);
         }

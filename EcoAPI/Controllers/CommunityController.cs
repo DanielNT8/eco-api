@@ -1,4 +1,5 @@
-﻿using EcoBO.Common;
+﻿using EcoAPI.Infrastructure;
+using EcoBO.Common;
 using EcoBO.DTO.Community.Request;
 using EcoBO.DTO.Community.Response;
 using EcoService.Interfaces;
@@ -22,15 +23,10 @@ namespace EcoAPI.Controllers
         // GET: /api/community/posts?tag=#eco&pageIndex=1
         [HttpGet("posts")]
         [ProducesResponseType(typeof(PagedResult<PostDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(HttpValidationProblemDetails), StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetPosts([FromQuery] PostFilterRequest filter)
         {
-            Guid? userId = null;
-            if (User.Identity.IsAuthenticated)
-            {
-                var claim = User.FindFirst(ClaimTypes.NameIdentifier);
-                if (claim != null) userId = Guid.Parse(claim.Value);
-            }
-
+            Guid? userId = TryGetCurrentUserId();
             var result = await _service.GetPostsAsync(filter, userId);
             return Ok(result);
         }
@@ -39,10 +35,20 @@ namespace EcoAPI.Controllers
         [Authorize]
         [HttpPost("posts")]
         [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(HttpValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> CreatePost([FromBody] CreatePostRequest request)
         {
-            var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            if (!TryGetRequiredUserId(out var userId))
+            {
+                return ProblemDetailsHelper.CreateObjectResult(
+                    HttpContext,
+                    StatusCodes.Status401Unauthorized,
+                    ErrorCodes.AUTH_UNAUTHORIZED,
+                    "Unauthorized",
+                    "Authentication is required or the access token is invalid.");
+            }
+
             await _service.CreatePostAsync(userId, request);
             return Ok(new { message = "Post created successfully" });
         }
@@ -51,30 +57,34 @@ namespace EcoAPI.Controllers
         [Authorize]
         [HttpPost("posts/{id}/like")]
         [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> ToggleLike(Guid id)
         {
-            var userId = Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            if (!TryGetRequiredUserId(out var userId))
+            {
+                return ProblemDetailsHelper.CreateObjectResult(
+                    HttpContext,
+                    StatusCodes.Status401Unauthorized,
+                    ErrorCodes.AUTH_UNAUTHORIZED,
+                    "Unauthorized",
+                    "Authentication is required or the access token is invalid.");
+            }
+
             await _service.ToggleLikeAsync(userId, id);
             return Ok(new { message = "Success" });
         }
 
         [HttpGet("posts/{slug}")]
         [ProducesResponseType(typeof(PostDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetPostBySlug(string slug)
         {
-            Guid? userId = null;
-            if (User.Identity.IsAuthenticated)
-            {
-                var claim = User.FindFirst(ClaimTypes.NameIdentifier);
-                if (claim != null) userId = Guid.Parse(claim.Value);
-            }
-
+            Guid? userId = TryGetCurrentUserId();
             var result = await _service.GetPostDetailBySlugAsync(slug, userId);
             return Ok(result);
         }
 
-        // 5. Gợi ý Hashtag (Dùng cho Dropdown Autocomplete)
         // GET: /api/community/hashtags/search?keyword=eco
         [HttpGet("hashtags/search")]
         [ProducesResponseType(typeof(List<HashtagDto>), StatusCodes.Status200OK)]
@@ -84,7 +94,6 @@ namespace EcoAPI.Controllers
             return Ok(result);
         }
 
-        // 6. Top Trending Hashtags (Dùng cho Sidebar)
         [HttpGet("hashtags/trending")]
         [ProducesResponseType(typeof(List<HashtagDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetTrendingHashtags()
@@ -93,27 +102,51 @@ namespace EcoAPI.Controllers
             return Ok(result);
         }
 
-        // 7. Lấy danh sách bình luận
         [HttpGet("posts/{postId}/comments")]
         [ProducesResponseType(typeof(PagedResult<CommentDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetComments(Guid postId, [FromQuery] int page = 1, [FromQuery] int size = 10)
         {
+            page = Math.Max(1, page);
+            size = Math.Clamp(size, 1, 100);
+
             var result = await _service.GetCommentsAsync(postId, page, size);
             return Ok(result);
         }
 
-        // 8. Đăng bình luận
         [Authorize]
         [HttpPost("comments")]
         [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(HttpValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> CreateComment([FromBody] CreateCommentRequest request)
         {
-            var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userIdStr)) return Unauthorized();
+            if (!TryGetRequiredUserId(out var userId))
+            {
+                return ProblemDetailsHelper.CreateObjectResult(
+                    HttpContext,
+                    StatusCodes.Status401Unauthorized,
+                    ErrorCodes.AUTH_UNAUTHORIZED,
+                    "Unauthorized",
+                    "Authentication is required or the access token is invalid.");
+            }
 
-            await _service.CreateCommentAsync(Guid.Parse(userIdStr), request);
-            return Ok(new { message = "Bình luận thành công" });
+            await _service.CreateCommentAsync(userId, request);
+            return Ok(new { message = "Comment created successfully" });
         }
+
+        private Guid? TryGetCurrentUserId()
+        {
+            if (User.Identity?.IsAuthenticated == true &&
+                Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            {
+                return userId;
+            }
+
+            return null;
+        }
+
+        private bool TryGetRequiredUserId(out Guid userId)
+            => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
     }
 }

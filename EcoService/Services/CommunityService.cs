@@ -1,6 +1,7 @@
 ﻿using EcoBO.Common;
 using EcoBO.DTO.Community.Request;
 using EcoBO.DTO.Community.Response;
+using EcoBO.Exceptions;
 using EcoBO.Models;
 using EcoRepository.Interfaces;
 using EcoService.Interfaces;
@@ -69,7 +70,8 @@ namespace EcoService.Services
         public async Task<PostDto> GetPostDetailBySlugAsync(string slug, Guid? currentUserId)
         {
             var entity = await _repo.GetPostBySlugAsync(slug);
-            if (entity == null) throw new Exception("Bài viết không tồn tại");
+            if (entity == null)
+                throw new NotFoundException(ErrorCodes.POST_NOT_FOUND, "Post not found.");
 
             // Tăng view
             entity.ViewCount = (entity.ViewCount ?? 0) + 1;
@@ -222,6 +224,10 @@ namespace EcoService.Services
 
         public async Task CreateCommentAsync(Guid userId, CreateCommentRequest request)
         {
+            var post = await _repo.GetPostByIdAsync(request.PostId);
+            if (post == null)
+                throw new NotFoundException(ErrorCodes.POST_NOT_FOUND, "Post not found.");
+
             var comment = new CommunityComment
             {
                 Id = Guid.NewGuid(),
@@ -235,20 +241,16 @@ namespace EcoService.Services
 
             await _repo.AddCommentAsync(comment);
 
-            // Tăng Comment Count
-            var post = await _repo.GetPostByIdAsync(request.PostId);
-            if (post != null)
-            {
-                post.CommentCount = (post.CommentCount ?? 0) + 1;
-                await _repo.UpdatePostAsync(post);
-            }
+            post.CommentCount = (post.CommentCount ?? 0) + 1;
+            await _repo.UpdatePostAsync(post);
         }
 
         // --- 4. INTERACTIONS ---
         public async Task ToggleLikeAsync(Guid userId, Guid postId)
         {
             var post = await _repo.GetPostByIdAsync(postId);
-            if (post == null) throw new Exception("Post not found");
+            if (post == null)
+                throw new NotFoundException(ErrorCodes.POST_NOT_FOUND, "Post not found.");
 
             var existingLike = await _repo.GetInteractionAsync(userId, postId, "POST");
 

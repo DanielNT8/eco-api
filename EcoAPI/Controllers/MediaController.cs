@@ -1,4 +1,6 @@
-﻿using EcoService.Interfaces;
+﻿using EcoBO.Common;
+using EcoBO.Exceptions;
+using EcoService.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -6,65 +8,73 @@ namespace EcoAPI.Controllers
 {
     [Route("api/media")]
     [ApiController]
-    [Authorize] // Chỉ user đăng nhập mới được upload để tránh spam
+    [Authorize]
     public class MediaController : ControllerBase
     {
         private readonly IMediaService _mediaService;
+        private readonly ILogger<MediaController> _logger;
 
-        public MediaController(IMediaService mediaService)
+        public MediaController(IMediaService mediaService, ILogger<MediaController> logger)
         {
             _mediaService = mediaService;
+            _logger = logger;
         }
 
-        // POST: api/media/upload-image
         [HttpPost("image")]
         [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
         public async Task<IActionResult> UploadImage(IFormFile file)
         {
             if (file == null || file.Length == 0)
-                return BadRequest("Vui lòng chọn file ảnh");
+                throw new BusinessRuleException(ErrorCodes.MEDIA_FILE_REQUIRED, "Media file is required.");
 
-            // Validate đuôi file (chỉ cho phép ảnh)
             var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
-            var extension = Path.GetExtension(file.FileName).ToLower();
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (!allowedExtensions.Contains(extension))
-                return BadRequest("Định dạng file không hợp lệ. Chỉ chấp nhận ảnh.");
+                throw new BusinessRuleException(ErrorCodes.MEDIA_INVALID_FILE_TYPE, "Unsupported media file format.");
 
             var result = await _mediaService.UploadImageAsync(file);
 
-            if (result.Error != null) return BadRequest(result.Error.Message);
+            if (result.Error != null)
+            {
+                _logger.LogError("Cloudinary image upload failed: {ErrorMessage}", result.Error.Message);
+                throw new ExternalServiceException(ErrorCodes.MEDIA_UPLOAD_FAILED, "Media upload failed.");
+            }
 
             return Ok(new
             {
                 url = result.SecureUrl.AbsoluteUri,
-                publicId = result.PublicId // Lưu cái này nếu muốn xóa ảnh sau này
+                publicId = result.PublicId
             });
         }
 
-        // POST: api/media/upload-video
         [HttpPost("video")]
         [ProducesResponseType(StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
         public async Task<IActionResult> UploadVideo(IFormFile file)
         {
-            if (file == null || file.Length == 0) return BadRequest("Vui lòng chọn file video");
+            if (file == null || file.Length == 0)
+                throw new BusinessRuleException(ErrorCodes.MEDIA_FILE_REQUIRED, "Media file is required.");
 
-            // Validate đuôi file video
             var allowedExtensions = new[] { ".mp4", ".mov", ".avi", ".webm" };
-            var extension = Path.GetExtension(file.FileName).ToLower();
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (!allowedExtensions.Contains(extension))
-                return BadRequest("Định dạng file không hợp lệ. Chỉ chấp nhận video.");
+                throw new BusinessRuleException(ErrorCodes.MEDIA_INVALID_FILE_TYPE, "Unsupported media file format.");
 
-            // Giới hạn dung lượng (Ví dụ: 50MB)
             if (file.Length > 50 * 1024 * 1024)
-                return BadRequest("Video không được quá 50MB");
+                throw new BusinessRuleException(ErrorCodes.MEDIA_FILE_TOO_LARGE, "Media file exceeds maximum allowed size.");
 
             var result = await _mediaService.UploadVideoAsync(file);
 
-            if (result.Error != null) return BadRequest(result.Error.Message);
+            if (result.Error != null)
+            {
+                _logger.LogError("Cloudinary video upload failed: {ErrorMessage}", result.Error.Message);
+                throw new ExternalServiceException(ErrorCodes.MEDIA_UPLOAD_FAILED, "Media upload failed.");
+            }
 
             return Ok(new
             {

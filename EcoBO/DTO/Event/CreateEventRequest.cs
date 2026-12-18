@@ -1,24 +1,18 @@
-﻿using System.ComponentModel.DataAnnotations;
-
-namespace EcoBO.DTO.Event
+﻿namespace EcoBO.DTO.Event
 {
     public class CreateEventRequest
     {
-        [Required(ErrorMessage = "Tên sự kiện là bắt buộc")]
-        public string Title { get; set; }
+        public string Title { get; set; } = string.Empty;
 
-        public string ThumbnailUrl { get; set; }
-        public string Description { get; set; }
+        public string? ThumbnailUrl { get; set; }
+        public string? Description { get; set; }
 
-        [Required]
-        public string Location { get; set; }
+        public string Location { get; set; } = string.Empty;
 
-        [Required]
         public DateTime StartDate { get; set; }
 
-        [Required]
         public DateTime EndDate { get; set; }
 
-        public int? MaxParticipants { get; set; } // Null = Không giới hạn
+        public int? MaxParticipants { get; set; }
     }
 }

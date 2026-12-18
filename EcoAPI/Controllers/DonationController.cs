@@ -1,4 +1,6 @@
-﻿using EcoBO.DTO.Donation;
+﻿using EcoBO.Common;
+using EcoBO.DTO.Donation;
+using EcoBO.Exceptions;
 using EcoBO.Models;
 using EcoRepository.Repositories;
 using EcoService.Interfaces;
@@ -13,22 +15,23 @@ namespace EcoAPI.Controllers
     public class DonationController : ControllerBase
     {
         private readonly IPayOSService _payOSService;
-        
-        public DonationController(IPayOSService payOSService)
+        private readonly ILogger<DonationController> _logger;
+
+        public DonationController(IPayOSService payOSService, ILogger<DonationController> logger)
         {
             _payOSService = payOSService;
+            _logger = logger;
         }
 
 
         [HttpPost]
         [ProducesResponseType(typeof(DonationResponse), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        [ProducesResponseType(typeof(HttpValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
         public async Task<IActionResult> Donation([FromBody] DonationRequest req)
         {
             if (req.Amount <= 0)
-                return BadRequest("Amount must be greater than zero.");
-                
+                throw new BusinessRuleException(ErrorCodes.DONATION_INVALID_AMOUNT, "Donation amount must be greater than zero.");
 
             try
             {
@@ -44,14 +47,18 @@ namespace EcoAPI.Controllers
                     CheckoutUrl = result.checkoutUrl,
                     Description = req.Description ?? "Donation",
                     Status = "PENDING",
-                    OrderCode = result.orderCode.ToString() // ✅ Trả về mã đơn hàng
+                    OrderCode = result.orderCode.ToString()
                 };
 
                 return Ok(response);
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "Payment creation failed", error = ex.Message });
+                _logger.LogError(ex, "Failed to create PayOS payment link.");
+                throw new ExternalServiceException(
+                    ErrorCodes.PAYMENT_CREATION_FAILED,
+                    "Failed to create payment link with payment provider.",
+                    ex);
             }
         }
 
@@ -86,19 +93,11 @@ namespace EcoAPI.Controllers
 
         [HttpGet("history")]
         [ProducesResponseType(typeof(IEnumerable<DonationHistoryDto>), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetPublicDonationHistory()
         {
-            try
-            {
-                // Controller không biết gì về logic map hay entity, chỉ nhận DTO từ Service
-                var result = await _payOSService.GetPublicDonationHistoryAsync();
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "Lỗi tải lịch sử ủng hộ", error = ex.Message });
-            }
+            var result = await _payOSService.GetPublicDonationHistoryAsync();
+            return Ok(result);
         }
 
     }

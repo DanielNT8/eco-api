@@ -11,8 +11,7 @@ using EcoBO.Models;
 using EcoRepository.Repositories;
 using EcoRepository.Interfaces;
 using EcoBO.DTO.Donation;
-using EcoBO.Settings;
-using EcoBO.DTO.PayOS;
+using EcoBO.Options;
 
 
 namespace EcoService.Services
@@ -21,9 +20,8 @@ namespace EcoService.Services
     {
         private readonly PayOS _client;
         private readonly ITransactionHistoryRepository _transactionRepo;
-        private readonly string _checksumKey;
 
-        public PayOSService(IOptions<PayOSSettings> options, ITransactionHistoryRepository transactionRepo)
+        public PayOSService(IOptions<PayOSOptions> options, ITransactionHistoryRepository transactionRepo)
         {
             var settings = options.Value;
             _client = new PayOS(settings.ClientId, settings.ApiKey, settings.ChecksumKey);

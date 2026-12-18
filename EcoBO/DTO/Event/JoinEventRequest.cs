@@ -1,16 +1,11 @@
-﻿using System.ComponentModel.DataAnnotations;
-
-namespace EcoBO.DTO.Event
+﻿namespace EcoBO.DTO.Event
 {
     public class JoinEventRequest
     {
-        [Required(ErrorMessage = "Họ tên là bắt buộc")]
-        public string ParticipantName { get; set; }
+        public string ParticipantName { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Email là bắt buộc")]
-        [EmailAddress(ErrorMessage = "Email không hợp lệ")]
-        public string ParticipantEmail { get; set; }
+        public string ParticipantEmail { get; set; } = string.Empty;
 
-        public string ParticipantPhone { get; set; }
+        public string? ParticipantPhone { get; set; }
     }
 }

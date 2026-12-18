@@ -1,5 +1,6 @@
 ﻿using EcoBO.Common;
 using EcoBO.DTO.Event;
+using EcoBO.Exceptions;
 using EcoBO.Models;
 using EcoRepository.Interfaces;
 using EcoService.Interfaces;
@@ -20,10 +21,10 @@ namespace EcoService.Services
         {
             // 1. Validate Business Logic
             if (request.StartDate >= request.EndDate)
-                throw new Exception("Ngày kết thúc phải sau ngày bắt đầu.");
+                throw new BusinessRuleException(ErrorCodes.EVENT_INVALID_DATE_RANGE, "End date must be later than start date.");
 
             if (request.StartDate < DateTime.UtcNow)
-                throw new Exception("Không thể tạo sự kiện trong quá khứ.");
+                throw new BusinessRuleException(ErrorCodes.EVENT_IN_THE_PAST, "Cannot create an event in the past.");
 
             // 2. Map Entity
             var evt = new CommunityEvent
@@ -49,26 +50,27 @@ namespace EcoService.Services
         public async Task JoinEventAsync(Guid eventId, Guid? userId, JoinEventRequest request)
         {
             var evt = await _repo.GetEventByIdAsync(eventId);
-            if (evt == null) throw new Exception("Sự kiện không tồn tại.");
+            if (evt == null)
+                throw new NotFoundException(ErrorCodes.EVENT_NOT_FOUND, "Event not found.");
 
-            // 1. Kiểm tra điều kiện sự kiện
-            if (evt.Status != "PUBLISHED") throw new Exception("Sự kiện chưa mở đăng ký.");
-            if (evt.EndDate < DateTime.UtcNow) throw new Exception("Sự kiện đã kết thúc.");
+            // 1. Validate event availability
+            if (evt.Status != "PUBLISHED")
+                throw new BusinessRuleException(ErrorCodes.EVENT_NOT_PUBLISHED, "Event is not open for registration.");
+            if (evt.EndDate < DateTime.UtcNow)
+                throw new BusinessRuleException(ErrorCodes.EVENT_ENDED, "Event has already ended.");
             if (evt.MaxParticipants.HasValue && evt.CurrentParticipants >= evt.MaxParticipants.Value)
-                throw new Exception("Sự kiện đã đủ số lượng người tham gia.");
+                throw new ConflictException(ErrorCodes.EVENT_FULL, "Event has reached maximum participant capacity.");
 
-            // 2. Kiểm tra Trùng lặp (Tránh spam)
+            // 2. Prevent duplicate registration
             if (userId.HasValue)
             {
-                // Nếu là User đăng nhập -> Check theo ID
                 if (await _repo.IsUserRegisteredAsync(eventId, userId.Value))
-                    throw new Exception("Bạn đã đăng ký tham gia sự kiện này rồi.");
+                    throw new ConflictException(ErrorCodes.EVENT_ALREADY_REGISTERED, "You have already registered for this event.");
             }
             else
             {
-                // Nếu là Guest -> Check theo Email
                 if (await _repo.IsEmailRegisteredAsync(eventId, request.ParticipantEmail))
-                    throw new Exception("Email này đã được sử dụng để đăng ký sự kiện này.");
+                    throw new ConflictException(ErrorCodes.EVENT_ALREADY_REGISTERED, "You have already registered for this event.");
             }
 
             // 3. Tạo đăng ký
@@ -117,7 +119,8 @@ namespace EcoService.Services
         public async Task<EventDto> GetEventDetailAsync(string slug, Guid? currentUserId)
         {
             var item = await _repo.GetEventBySlugAsync(slug);
-            if (item == null) throw new Exception("Không tìm thấy sự kiện");
+            if (item == null)
+                throw new NotFoundException(ErrorCodes.EVENT_NOT_FOUND, "Event not found.");
 
             var dto = MapToDto(item);
             if (currentUserId.HasValue)

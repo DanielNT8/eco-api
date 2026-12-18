@@ -1,6 +1,6 @@
 ﻿using CloudinaryDotNet.Actions;
 using CloudinaryDotNet;
-using EcoBO.Settings;
+using EcoBO.Options;
 using EcoService.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
@@ -16,7 +16,7 @@ namespace EcoService.Services
     {
         private readonly Cloudinary _cloudinary;
 
-        public MediaService(IOptions<CloudinarySettings> config)
+        public MediaService(IOptions<CloudinaryOptions> config)
         {
             var acc = new Account(
                 config.Value.CloudName,
