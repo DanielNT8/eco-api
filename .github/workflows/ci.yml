@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan for leaked secrets with Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Repository secret & config hygiene check
+        shell: bash
+        run: |
+          set -euo pipefail
+          tracked_secrets=$(git ls-files | grep -E '(^|/)\.env(\.|$)|(^|/)secrets\.json$' | grep -vE '(^|/)\.env\.example$' || true)
+          if [ -n "$tracked_secrets" ]; then
+            echo "Tracked secret files detected:"
+            echo "$tracked_secrets"
+            exit 1
+          fi
+
+          jq -e '
+            .ConnectionStrings.DefaultConnection == "" and
+            .JwtOptions.Key == "" and
+            .PayOSOptions.ClientId == "" and
+            .PayOSOptions.ApiKey == "" and
+            .PayOSOptions.ChecksumKey == "" and
+            .PayOSOptions.PartnerCode == "" and
+            .PayOSOptions.ReturnUrl == "" and
+            .PayOSOptions.CancelUrl == "" and
+            .CloudinaryOptions.CloudName == "" and
+            .CloudinaryOptions.ApiKey == "" and
+            .CloudinaryOptions.ApiSecret == ""
+          ' EcoAPI/appsettings.json >/dev/null
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore dependencies
+        run: dotnet restore Eco.sln
+
+      - name: Build solution
+        run: dotnet build Eco.sln --no-restore -c Release --nologo
+
+      - name: Run tests
+        run: dotnet test Eco.sln --no-build -c Release --nologo
