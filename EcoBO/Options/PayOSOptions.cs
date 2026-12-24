@@ -16,4 +16,12 @@ public sealed class PayOSOptions
     public string ChecksumKey { get; set; } = string.Empty;
 
     public string? PartnerCode { get; set; }
+
+    [Required(AllowEmptyStrings = false)]
+    [Url]
+    public string ReturnUrl { get; set; } = string.Empty;
+
+    [Required(AllowEmptyStrings = false)]
+    [Url]
+    public string CancelUrl { get; set; } = string.Empty;
 }

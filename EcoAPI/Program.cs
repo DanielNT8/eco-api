@@ -90,6 +90,10 @@ namespace EcoAPI
             builder.Services.AddDbContext<EcoDbContext>(options =>
                 options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
+            // Caching & Idempotency
+            builder.Services.AddMemoryCache();
+            builder.Services.AddSingleton<IPaymentIdempotencyStore, MemoryPaymentIdempotencyStore>();
+
             // Service DI
             builder.Services.AddScoped<IPayOSService, PayOSService>();
             builder.Services.AddScoped<IFeedbackService, FeedbackService>();

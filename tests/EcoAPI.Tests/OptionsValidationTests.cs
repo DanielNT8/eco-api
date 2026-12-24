@@ -13,6 +13,12 @@ public sealed class OptionsValidationTests
         { "JwtOptions:Key", "" },
         { "JwtOptions:Key", "too-short-jwt-signing-key" },
         { "PayOSOptions:ChecksumKey", "" },
+        { "PayOSOptions:ReturnUrl", null },
+        { "PayOSOptions:ReturnUrl", "" },
+        { "PayOSOptions:ReturnUrl", "not-a-url" },
+        { "PayOSOptions:CancelUrl", null },
+        { "PayOSOptions:CancelUrl", "" },
+        { "PayOSOptions:CancelUrl", "not-a-url" },
         { "CloudinaryOptions:ApiSecret", "" },
         { "ConnectionStrings:DefaultConnection", "" }
     };

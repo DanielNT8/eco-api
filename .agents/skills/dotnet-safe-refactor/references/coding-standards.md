@@ -18,8 +18,9 @@
 
 ## 3. Error Handling & Security
 - **DO:** Use `Result<T>` + Global `IExceptionHandler` returning RFC 7807 `ProblemDetails`. Validate inputs via `FluentValidation` and options via `ValidateDataAnnotations().ValidateOnStart()`.
+- **DO:** Configure `JwtBearerOptions` lazily via `AddOptions<JwtBearerOptions>(...).Configure<IOptions<JwtOptions>>(...)` alongside `ValidateDataAnnotations().ValidateOnStart()`, and strip `secrets.json` inside `WebApplicationFactory` tests so developer `UserSecrets` are never read.
 - **DO:** Protect every admin/private endpoint with `[Authorize(Roles/Policy)]`, and `/internal/jobs/*` with OIDC token / Secret Manager header.
-- **DON'T:** Swallow exceptions in `catch` returning `200 OK` (fatal in PayOS webhook), leak raw `ex.Message` in 500s, hardcode redirect URLs, or pass SDK types (`WebhookType`, `ImageUploadResult`) into Controllers/Interfaces.
+- **DON'T:** Swallow exceptions in `catch` returning `200 OK` (fatal in PayOS webhook), leak raw `ex.Message` in 500s, hardcode redirect URLs, read config eagerly via `Configuration.GetSection(...).Get<T>()` inside `Program.cs` (bypasses `ValidateOnStart()`), or pass SDK types (`WebhookType`, `ImageUploadResult`) into Controllers/Interfaces.
 
 ## 4. EF Core 10, DB-First & Cloud Run Safety
 - **DO:** `AsNoTracking()` on reads; batch lookups (`Contains`/`ANY`) to eliminate N+1; configure Supabase Pooler `:6543` with `Max Auto Prepare=0; No Reset On Close=true;`.

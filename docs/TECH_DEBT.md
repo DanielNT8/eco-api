@@ -9,10 +9,10 @@
 | **BE-00** | 1 | P0 | **[DONE]** Rename `EcoWebPage` -> `eco-api` (`Eco.sln`) | Completed: `Eco.sln`, local `eco-api` folder & GitHub remote synced |
 | **BE-01** | 1 | P0 | **[DONE]** Upgrade to `.NET 10 LTS` + Built-in OpenAPI + `Scalar.AspNetCore` | Completed: `net10.0`, CPM, `/openapi/v1.json` + `/scalar/v1`, pure-UTC |
 | **BE-02** | 1 | P0 | **[DONE]** Fix `ContactController` & `FeedbackController` AuthZ + `ProblemDetails` | Completed: Admin AuthZ, fail-fast `*Options`, `FluentValidation`, 22 RFC 7807 `ErrorCodes`, `EcoAPI.Tests` (`35/35`) |
-| **BE-03** | 1 | P0 | Fix PayOS Webhook Swallow + Hardcoded URLs + Idempotency | `200 OK` returned on signature/DB failure |
+| **BE-03** | 1 | P0 | **[DONE]** Fix PayOS Webhook Swallow + Hardcoded URLs + Idempotency | Completed: strict PayOS HMAC/amount check, atomic `ExecuteUpdateAsync`, `PayOSOptions` URLs, `Idempotency-Key` + 28 `ErrorCodes`, CI/Gitleaks + Dependabot, `EcoAPI.Tests` (`61/61`) |
 | **BE-04** | 1 | P1 | Eliminate N+1 Queries in `CommunityService` | 2 extra SQL queries per post in `foreach` |
 | **BE-04b** | 1 | P1 | 2-Tier Strategy/Adapter Abstraction & Naming Standardization | Decouple PayOS/Cloudinary SDKs; unify DTO/folder/verb names |
-| **BE-05** | 1 | P1 | Decouple `EcoBO`, Direct Signed Upload & Test/CI Harness | xUnit + Testcontainers + NetArchTest + GitHub Actions + Gitleaks |
+| **BE-05** | 1 | P1 | Decouple `EcoBO`, Direct Signed Upload & Testcontainers/`NetArchTest` | CI/Gitleaks + Dependabot completed early in `BE-03` |
 | **BE-06** | 2 | P1 | Execute DB-First 6-Schema Rebuild (`DATABASE_DESIGN.md`) | Fix 10 Supabase audit defects, RLS `deny-all`, `:6543` pooler |
 | **BE-07** | 2 | P1 | Restructure `eco-api` + Migrate & Safely Delete `EcoIdentity` | `Modules.Identity` + Redis OTP + 4-step `EcoIdentity` deletion |
 | **BE-08** | 2 | P1 | Deploy `eco-api` to Google Cloud Run & Retire Render | Secret Manager, Cloud Scheduler OIDC jobs, Sentry + Serilog |
@@ -54,13 +54,14 @@
   4. `[DONE]` Dựng sớm `tests/EcoAPI.Tests` (`xUnit` + `WebApplicationFactory`, strip `secrets.json`, stub 7 service) và verify `35/35` test PASS + `/openapi/v1.json` `200 OK`.
 - **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo -c Release` (`0` lỗi), `dotnet test Eco.sln --nologo -c Release` (`35/35` PASS), `pr-reviewer` PASS, và xác thực thực tế `/health`, `/scalar/v1`, `401/403`, `400` validation, `404` đều PASS.
 
-#### `BE-03` — Fix PayOS Webhook Integrity, Hardcoded URLs & Idempotency
-- **Hiện trạng:** `PayOSService.VerifyAndProcessWebhook` nuốt exception trong `catch` rồi `DonationController` trả **`200 OK`** cho PayOS kể cả khi chữ ký/DB lỗi; `DonationController.cs` hardcode `returnUrl`/`cancelUrl` cũ; chưa có `Idempotency-Key` và log webhook thô.
+#### `BE-03` — Fix PayOS Webhook Integrity, Hardcoded URLs, Idempotency & Early CI/Gitleaks *[DONE]*
+- **Hiện trạng:** Hoàn tất toàn bộ phạm vi không đổi schema DB trước `BE-06`: đã bỏ `try/catch` nuốt lỗi và `Console.WriteLine` trong `PayOSService.VerifyAndProcessWebhook` & `DonationController.PayOSWebhook` (chữ ký thiếu/sai -> `400` `PAYMENT_WEBHOOK_INVALID_SIGNATURE`, lệch số tiền/non-finite -> `400` `PAYMENT_WEBHOOK_AMOUNT_MISMATCH`, đơn không tồn tại gồm probe `123` / đã `PAID` / `code != "00"` -> `200 OK` idempotent, lỗi DB -> `500` để PayOS retry), cập nhật trạng thái nguyên tử bằng EF Core 10 `ExecuteUpdateAsync` (không ghi đè `Amount`), thêm `ReturnUrl`/`CancelUrl` fail-fast (`[Required, Url]`) vào `PayOSOptions` (giữ `""` mẫu trong `appsettings.json`), truyền `PartnerCode` cho `PayOS` client khi có giá trị, bắt buộc header `Idempotency-Key` trên `POST /api/donations` (`MemoryPaymentIdempotencyStore` 256-stripe `SemaphoreSlim[]` + `IMemoryCache` TTL 30p + SHA-256 fingerprint), đồng bộ 28 canonical `ErrorCodes` với `eco-web-client` (`FE-04`), và kéo sớm `.github/workflows/ci.yml` (`Gitleaks` + hygiene + `jq` kiểm tra `appsettings.json` rỗng + `.NET 10` build/test) cùng `.github/dependabot.yml` từ `BE-05`. *(Phần lưu DB bền vững `payments.payment_intents`, `payments.webhook_events` JSONB, `channel`, và `UNIQUE(provider, external_transaction_id)` giữ theo dõi ở `BE-06` qua `TODO(BE-06)`.)*
 - **Các bước xử lý:**
-  1. Bỏ `try/catch` nuốt lỗi trong xử lý webhook: xác thực chữ ký HMAC thất bại -> trả `400`/`401`; lỗi DB -> throw/trả `500` để PayOS tự retry.
-  2. Đưa `ReturnUrl` / `CancelUrl` vào `PayOSOptions` (đọc từ env/Secret Manager).
-  3. Bắt buộc `Idempotency-Key` khi tạo intent, lưu raw JSONB vào `payments.webhook_events`, kiểm tra `channel` (`WEB`/`ANDROID`/`IOS`/`PC`) và `UNIQUE (provider, external_transaction_id)`.
-- **Tiêu chí hoàn thành:** Unit/Integration tests chứng minh chữ ký sai không trả `200 OK`, webhook lặp lại chỉ ghi nhận 1 lần.
+  1. `[DONE]` Bỏ `try/catch` nuốt lỗi và `Console.WriteLine` trong webhook; xác thực HMAC chặt (`400`), kiểm tra số tiền chống `NaN` (`400`), cập nhật `PAID` nguyên tử (`ExecuteUpdateAsync`), để lỗi DB nổi lên `500` cho PayOS retry.
+  2. `[DONE]` Đưa `ReturnUrl` / `CancelUrl` vào `PayOSOptions` (`[Required, Url]`, `ValidateOnStart()`) với key mẫu rỗng `""` trong `EcoAPI/appsettings.json`.
+  3. `[DONE]` Bắt buộc `Idempotency-Key` (`IMemoryCache` single-flight 256-stripe, không cache lỗi, `409` khi lệch payload), đồng bộ 28 `ErrorCodes` với `FE-04`; chuyển đổi sang `payments.payment_intents` & `payments.webhook_events` JSONB ở `BE-06` (`TODO(BE-06)`).
+  4. `[DONE]` Kéo sớm `.github/workflows/ci.yml` (`Gitleaks` + hygiene + `jq` + `.NET 10` build/test `-c Release`) + `.github/dependabot.yml` từ `BE-05` và bổ sung test (`61/61` PASS).
+- **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo -c Release` (`0` lỗi), `dotnet test Eco.sln --nologo -c Release` (`61/61` PASS), `pr-reviewer` PASS, kiểm tra local PASS.
 
 #### `BE-04` — Eliminate N+1 Queries in `CommunityService`
 - **Hiện trạng:** `CommunityService.GetPostsAsync` gọi 2 query DB (`GetHashtagsByPostIdAsync` + `GetInteractionAsync`) cho mỗi bài trong vòng `foreach` (20 bài = 41 SQL); dòng 160 còn `// TODO: Update usage count`.
@@ -83,7 +84,7 @@
 - **Các bước xử lý:**
   1. Gỡ sạch SDK hạ tầng khỏi `EcoBO`/Domain/Contracts.
   2. Triển khai `POST /api/v1/media/upload-signature` (`IMediaUploadSigner`) để trình duyệt upload thẳng lên Cloudinary (tránh trần 32MB Cloud Run).
-  3. Mở rộng `tests/EcoAPI.Tests` (`xUnit` + `WebApplicationFactory` đã khởi tạo ở `BE-02`) với **Testcontainers PostgreSQL** + **`NetArchTest`** kiểm tra ranh giới module và thêm `.github/workflows/ci.yml` + `Gitleaks` + `Dependabot`.
+  3. Mở rộng `tests/EcoAPI.Tests` (`xUnit` + `WebApplicationFactory` đã khởi tạo ở `BE-02`) với **Testcontainers PostgreSQL** + **`NetArchTest`** kiểm tra ranh giới module. *(GitHub Actions `.github/workflows/ci.yml` + `Gitleaks` + `.github/dependabot.yml` đã hoàn tất sớm ở `BE-03`.)*
 - **Tiêu chí hoàn thành:** CI chạy pass build, unit/integration tests, `NetArchTest` và secret scan trên mọi PR.
 
 ---

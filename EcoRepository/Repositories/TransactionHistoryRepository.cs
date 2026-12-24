@@ -36,7 +36,25 @@ namespace EcoRepository.Repositories
         public async Task<Transactionhistory?> GetByOrderCodeAsync(string orderCode)
         {
             return await _context.Transactionhistories
+                .AsNoTracking()
                 .FirstOrDefaultAsync(t => t.OrderCode == orderCode && t.DeletedAt == null);
+        }
+
+        public async Task<int> TryMarkAsPaidAsync(
+            string orderCode,
+            DateTime paidAtUtc,
+            CancellationToken cancellationToken = default)
+        {
+            return await _context.Transactionhistories
+                .Where(t => t.OrderCode == orderCode
+                            && t.DeletedAt == null
+                            && (t.Status == null || t.Status.ToUpper().Trim() != "PAID"))
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(t => t.Status, "PAID")
+                        .SetProperty(t => t.DateTrade, paidAtUtc)
+                        .SetProperty(t => t.UpdatedAt, paidAtUtc),
+                    cancellationToken);
         }
 
         public async Task<IEnumerable<Transactionhistory>> GetSuccessTransactionsAsync()
