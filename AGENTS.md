@@ -12,6 +12,10 @@
 
 ## 3. Hard Rules
 - **Spec-First:** Never implement features/refactors touching > 2 files without an `APPROVED` spec in `docs/specs/<slug>.md`.
+- **Git PR Flow:** Implement every slice on a `feat/*|fix/*|docs/*` branch -> open 1 single PR -> wait for green CI -> merge into `main` (NEVER push directly to `main`).
+- **Secret Boundary:** NEVER read, list (`dotnet user-secrets list`), or modify `UserSecrets` (`secrets.json`), real `.env` files, or Render/Vercel/Cloudflare env vars; only update empty/placeholder templates (`appsettings.json`, `.env.example`).
+- **Pre-PR Verification Gate:** After build/test/`pr-reviewer` PASS, always stop before committing, pushing, or opening a PR and print any newly added config template keys so the owner can verify locally first.
+- **Rule Evolution:** Whenever the owner introduces a new long-term workflow or standard, proactively propose updating `AGENTS.md` or the relevant skill and wait for explicit approval before editing.
 - **Commits & Language:** English Conventional Commits (`feat|fix|refactor|test|docs|chore|perf(scope): summary`). 100% English code, DB (`snake_case`), routes (`kebab-case`), and RFC 7807 `ProblemDetails` error codes/messages.
 - **Module & DB Boundaries:** Zero cross-schema physical Foreign Keys or cross-module table queries. Keep Domain/BO/Contracts free of infrastructure SDKs.
 - **Security & Cloud Run:** Zero hardcoded secrets/URLs (`UserSecrets`/GCP Secret Manager). Protect `/internal/jobs/*` with OIDC/secret header. Use Direct Signed Upload for Cloudinary; use `:6543` pooler with `Max Auto Prepare=0` and RLS `deny-all`.
