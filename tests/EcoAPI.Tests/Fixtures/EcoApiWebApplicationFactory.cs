@@ -32,6 +32,11 @@ public class EcoApiWebApplicationFactory : WebApplicationFactory<Program>
     public const string TestJwtKey = "test-only-jwt-signing-key-minimum-32-bytes!";
     public const string TestJwtIssuer = "test-issuer";
     public const string TestJwtAudience = "test-audience";
+    public const string TestPayOSClientId = "test-payos-client-id";
+    public const string TestPayOSApiKey = "test-payos-api-key";
+    public const string TestPayOSChecksumKey = "test-payos-checksum-key";
+    public const string TestPayOSReturnUrl = "https://eco.test/donation/return";
+    public const string TestPayOSCancelUrl = "https://eco.test/donation/cancel";
 
     public static readonly Guid SeededContactId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid SeededFeedbackId = Guid.Parse("22222222-2222-2222-2222-222222222222");
@@ -55,10 +60,12 @@ public class EcoApiWebApplicationFactory : WebApplicationFactory<Program>
         ["JwtOptions:Audience"] = TestJwtAudience,
         ["JwtOptions:AccessTokenExpirationMinutes"] = "60",
         ["JwtOptions:RefreshTokenExpirationDays"] = "7",
-        ["PayOSOptions:ClientId"] = "test-payos-client-id",
-        ["PayOSOptions:ApiKey"] = "test-payos-api-key",
-        ["PayOSOptions:ChecksumKey"] = "test-payos-checksum-key",
+        ["PayOSOptions:ClientId"] = TestPayOSClientId,
+        ["PayOSOptions:ApiKey"] = TestPayOSApiKey,
+        ["PayOSOptions:ChecksumKey"] = TestPayOSChecksumKey,
         ["PayOSOptions:PartnerCode"] = "",
+        ["PayOSOptions:ReturnUrl"] = TestPayOSReturnUrl,
+        ["PayOSOptions:CancelUrl"] = TestPayOSCancelUrl,
         ["CloudinaryOptions:CloudName"] = "test-cloud",
         ["CloudinaryOptions:ApiKey"] = "test-cloudinary-api-key",
         ["CloudinaryOptions:ApiSecret"] = "test-cloudinary-api-secret"
@@ -345,8 +352,23 @@ public class EcoApiWebApplicationFactory : WebApplicationFactory<Program>
 
     public sealed class StubPayOSService : IPayOSService
     {
-        public Task<CreatePaymentResult> CreatePaymentLinkAsync(int amount, string description, string cancelUrl, string returnUrl)
-            => throw new ExternalServiceException(ErrorCodes.PAYMENT_CREATION_FAILED, "Failed to create payment link with payment provider.");
+        public Func<DonationRequest, string, CancellationToken, Task<DonationResponse>>? OnCreateDonationPayment { get; set; }
+        public Func<WebhookType?, CancellationToken, Task>? OnVerifyAndProcessWebhook { get; set; }
+
+        public Task<DonationResponse> CreateDonationPaymentAsync(
+            DonationRequest request,
+            string idempotencyKey,
+            CancellationToken cancellationToken = default)
+        {
+            if (OnCreateDonationPayment is not null)
+            {
+                return OnCreateDonationPayment(request, idempotencyKey, cancellationToken);
+            }
+
+            throw new ExternalServiceException(
+                ErrorCodes.PAYMENT_CREATION_FAILED,
+                "Failed to create payment link with payment provider.");
+        }
 
         public Task<PaymentLinkInformation> GetPaymentInfoAsync(long paymentLinkId)
             => throw new NotFoundException(ErrorCodes.RESOURCE_NOT_FOUND, "Payment link not found.");
@@ -354,7 +376,15 @@ public class EcoApiWebApplicationFactory : WebApplicationFactory<Program>
         public Task<IEnumerable<DonationHistoryDto>> GetPublicDonationHistoryAsync()
             => Task.FromResult<IEnumerable<DonationHistoryDto>>(Array.Empty<DonationHistoryDto>());
 
-        public Task VerifyAndProcessWebhook(WebhookType webhookBody) => Task.CompletedTask;
+        public Task VerifyAndProcessWebhook(WebhookType? webhookBody, CancellationToken cancellationToken = default)
+        {
+            if (OnVerifyAndProcessWebhook is not null)
+            {
+                return OnVerifyAndProcessWebhook(webhookBody, cancellationToken);
+            }
+
+            return Task.CompletedTask;
+        }
     }
 
     public sealed class StubMediaService : IMediaService
