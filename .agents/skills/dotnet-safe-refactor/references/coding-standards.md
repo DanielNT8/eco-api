@@ -23,6 +23,7 @@
 - **DON'T:** Swallow exceptions in `catch` returning `200 OK` (fatal in PayOS webhook), leak raw `ex.Message` in 500s, hardcode redirect URLs, read config eagerly via `Configuration.GetSection(...).Get<T>()` inside `Program.cs` (bypasses `ValidateOnStart()`), or pass SDK types (`WebhookType`, `ImageUploadResult`) into Controllers/Interfaces.
 
 ## 4. EF Core 10, DB-First & Cloud Run Safety
+- **DO:** Always use `.AsNoTracking()` for read-only EF Core queries (including lookup queries before `ExecuteUpdateAsync`), and guard every legacy `double` monetary comparison with `double.IsFinite(...)` until `BE-06` migrates money columns to `BIGINT`.
 - **DO:** `AsNoTracking()` on reads; batch lookups (`Contains`/`ANY`) to eliminate N+1; configure Supabase Pooler `:6543` with `Max Auto Prepare=0; No Reset On Close=true;`.
 - **DO:** Author versioned SQL migrations in `database/migrations/`, use `BIGINT`/`NUMERIC` for money, `TIMESTAMPTZ NOT NULL DEFAULT now()`, `channel` + `UNIQUE(provider, external_transaction_id)` on `payment_intents`, immutable `wallet_ledger_entries` (`idempotency_key`), zero cross-schema FKs, and RLS `deny-all`.
 - **DON'T:** Reference infrastructure SDKs in Domain/BO/Contracts, use `double` for money, store OTPs in Postgres (use `HybridCache` + Upstash Redis), or rely on long-lived in-process background loops on Cloud Run.
