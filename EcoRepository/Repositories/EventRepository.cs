@@ -41,7 +41,7 @@ namespace EcoRepository.Repositories
             => await _context.CommunityEvents.FirstOrDefaultAsync(e => e.Id == id);
 
         public async Task<CommunityEvent> GetEventBySlugAsync(string slug)
-            => await _context.CommunityEvents.FirstOrDefaultAsync(e => e.Slug == slug);
+            => await _context.CommunityEvents.AsNoTracking().FirstOrDefaultAsync(e => e.Slug == slug);
 
         public async Task AddEventAsync(CommunityEvent evt)
         {
@@ -63,6 +63,23 @@ namespace EcoRepository.Repositories
 
         public async Task<bool> IsUserRegisteredAsync(Guid eventId, Guid userId)
             => await _context.EventRegistrations.AnyAsync(r => r.EventId == eventId && r.UserId == userId);
+
+        public async Task<HashSet<Guid>> GetRegisteredEventIdsAsync(
+            Guid userId,
+            IReadOnlyCollection<Guid> eventIds,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventIds.Count == 0)
+                return new HashSet<Guid>();
+
+            var registeredIds = await _context.EventRegistrations
+                .AsNoTracking()
+                .Where(r => r.UserId == userId && eventIds.Contains(r.EventId))
+                .Select(r => r.EventId)
+                .ToListAsync(cancellationToken);
+
+            return registeredIds.ToHashSet();
+        }
 
         public async Task<bool> IsEmailRegisteredAsync(Guid eventId, string email)
             => await _context.EventRegistrations.AnyAsync(r => r.EventId == eventId && r.ParticipantEmail == email);

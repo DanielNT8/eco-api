@@ -100,18 +100,17 @@ namespace EcoService.Services
         {
             var result = await _repo.GetEventsAsync(keyword, "PUBLISHED", page, size);
 
-            var dtos = new List<EventDto>();
-            foreach (var item in result.Items)
+            var eventIds = result.Items.Select(e => e.Id).ToList();
+            var registeredEventIds = (currentUserId.HasValue && eventIds.Count > 0)
+                ? await _repo.GetRegisteredEventIdsAsync(currentUserId.Value, eventIds)
+                : new HashSet<Guid>();
+
+            var dtos = result.Items.Select(item =>
             {
                 var dto = MapToDto(item);
-
-                // Nếu user đang đăng nhập, check xem đã tham gia chưa để hiện UI phù hợp
-                if (currentUserId.HasValue)
-                {
-                    dto.IsRegistered = await _repo.IsUserRegisteredAsync(item.Id, currentUserId.Value);
-                }
-                dtos.Add(dto);
-            }
+                dto.IsRegistered = registeredEventIds.Contains(item.Id);
+                return dto;
+            }).ToList();
 
             return new PagedResult<EventDto>(dtos, result.TotalCount, result.PageIndex, result.PageSize);
         }

@@ -18,5 +18,12 @@ public sealed class CreatePostRequestValidator : AbstractValidator<CreatePostReq
         RuleFor(x => x.Hashtags)
             .Must(hashtags => hashtags == null || hashtags.Count <= 10)
             .WithMessage("Hashtags cannot exceed 10 items.");
+
+        When(x => x.Hashtags != null, () =>
+        {
+            RuleForEach(x => x.Hashtags!)
+                .Must(tag => tag == null || tag.Trim().TrimStart('#').Length <= 50)
+                .WithMessage("Each hashtag cannot exceed 50 characters.");
+        });
     }
 }

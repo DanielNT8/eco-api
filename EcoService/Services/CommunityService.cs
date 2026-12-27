@@ -27,42 +27,36 @@ namespace EcoService.Services
         public async Task<PagedResult<PostDto>> GetPostsAsync(PostFilterRequest filter, Guid? currentUserId)
         {
             var pagedEntities = await _repo.GetPostsAsync(filter);
-            var dtos = new List<PostDto>();
+            var postIds = pagedEntities.Items.Select(p => p.Id).ToList();
 
-            foreach (var entity in pagedEntities.Items)
+            var hashtagsByPostId = postIds.Count > 0
+                ? await _repo.GetHashtagsByPostIdsAsync(postIds)
+                : new Dictionary<Guid, List<string>>();
+
+            var likedPostIds = (postIds.Count > 0 && currentUserId.HasValue)
+                ? await _repo.GetLikedPostIdsAsync(currentUserId.Value, postIds)
+                : new HashSet<Guid>();
+
+            var dtos = pagedEntities.Items.Select(entity => new PostDto
             {
-                // Lấy Hashtags (đã bỏ dấu # trong DB)
-                var hashtags = await _repo.GetHashtagsByPostIdAsync(entity.Id);
-                // Frontend tự thêm # khi hiển thị: "#" + tag
+                Id = entity.Id,
+                Title = entity.Title,
+                Slug = entity.Slug,
+                Content = entity.Content,
+                ThumbnailUrl = entity.ThumbnailUrl,
+                MediaUrls = entity.MediaUrls ?? new List<string>(),
+                Hashtags = hashtagsByPostId.GetValueOrDefault(entity.Id) ?? new List<string>(),
 
-                var dto = new PostDto
-                {
-                    Id = entity.Id,
-                    Title = entity.Title,
-                    Slug = entity.Slug,
-                    Content = entity.Content,
-                    ThumbnailUrl = entity.ThumbnailUrl,
-                    MediaUrls = entity.MediaUrls ?? new List<string>(),
-                    Hashtags = hashtags,
+                ViewCount = entity.ViewCount ?? 0,
+                LikeCount = entity.LikeCount ?? 0,
+                CommentCount = entity.CommentCount ?? 0,
+                CreatedAt = entity.CreatedAt ?? DateTime.UtcNow,
 
-                    ViewCount = entity.ViewCount ?? 0,
-                    LikeCount = entity.LikeCount ?? 0,
-                    CommentCount = entity.CommentCount ?? 0,
-                    CreatedAt = entity.CreatedAt ?? DateTime.UtcNow,
-
-                    AuthorId = entity.UserId,
-                    AuthorName = entity.User?.Username ?? "Unknown",
-                    AuthorAvatar = entity.User?.AvatarUrl,
-                };
-
-                if (currentUserId.HasValue)
-                {
-                    var interaction = await _repo.GetInteractionAsync(currentUserId.Value, entity.Id, "POST");
-                    dto.IsLikedByCurrentUser = interaction != null;
-                }
-
-                dtos.Add(dto);
-            }
+                AuthorId = entity.UserId,
+                AuthorName = entity.User?.Username ?? "Unknown",
+                AuthorAvatar = entity.User?.AvatarUrl,
+                IsLikedByCurrentUser = likedPostIds.Contains(entity.Id)
+            }).ToList();
 
             return new PagedResult<PostDto>(dtos, pagedEntities.TotalCount, pagedEntities.PageIndex, pagedEntities.PageSize);
         }
@@ -73,13 +67,16 @@ namespace EcoService.Services
             if (entity == null)
                 throw new NotFoundException(ErrorCodes.POST_NOT_FOUND, "Post not found.");
 
-            // Tăng view
-            entity.ViewCount = (entity.ViewCount ?? 0) + 1;
-            await _repo.UpdatePostAsync(entity);
+            await _repo.IncrementPostViewCountAsync(entity.Id);
 
-            var hashtags = await _repo.GetHashtagsByPostIdAsync(entity.Id);
+            var hashtags = entity.CommunityPostTags
+                .Select(pt => pt.Hashtag.TagName)
+                .ToList();
 
-            var dto = new PostDto
+            bool isLiked = currentUserId.HasValue &&
+                (await _repo.GetLikedPostIdsAsync(currentUserId.Value, new[] { entity.Id })).Contains(entity.Id);
+
+            return new PostDto
             {
                 Id = entity.Id,
                 Title = entity.Title,
@@ -89,7 +86,7 @@ namespace EcoService.Services
                 MediaUrls = entity.MediaUrls ?? new List<string>(),
                 Hashtags = hashtags,
 
-                ViewCount = entity.ViewCount ?? 0,
+                ViewCount = (entity.ViewCount ?? 0) + 1,
                 LikeCount = entity.LikeCount ?? 0,
                 CommentCount = entity.CommentCount ?? 0,
                 CreatedAt = entity.CreatedAt ?? DateTime.UtcNow,
@@ -97,15 +94,8 @@ namespace EcoService.Services
                 AuthorId = entity.UserId,
                 AuthorName = entity.User?.Username ?? "Unknown",
                 AuthorAvatar = entity.User?.AvatarUrl,
+                IsLikedByCurrentUser = isLiked
             };
-
-            if (currentUserId.HasValue)
-            {
-                var interaction = await _repo.GetInteractionAsync(currentUserId.Value, entity.Id, "POST");
-                dto.IsLikedByCurrentUser = interaction != null;
-            }
-
-            return dto;
         }
 
         public async Task CreatePostAsync(Guid userId, CreatePostRequest request)
@@ -128,56 +118,35 @@ namespace EcoService.Services
                 CommentCount = 0
             };
 
-            await _repo.AddPostAsync(post);
+            var normalizedTags = (request.Hashtags ?? Enumerable.Empty<string>())
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(t => t.Trim().TrimStart('#').ToLowerInvariant())
+                .Where(t => !string.IsNullOrEmpty(t))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(t => t, StringComparer.Ordinal)
+                .ToList();
 
-            // Xử lý Hashtag (Clean & Save)
-            if (request.Hashtags != null && request.Hashtags.Any())
-            {
-                foreach (var tagText in request.Hashtags)
-                {
-                    // Chuẩn hóa: lowercase, bỏ dấu #
-                    string cleanTag = tagText.Trim().ToLower();
-                    if (cleanTag.StartsWith("#")) cleanTag = cleanTag.Substring(1);
+            await _repo.CreatePostWithHashtagsAsync(post, normalizedTags);
+        }
 
-                    if (string.IsNullOrEmpty(cleanTag)) continue;
+        public async Task DeletePostAsync(Guid postId, Guid currentUserId, bool isAdmin)
+        {
+            var authorId = await _repo.GetPostAuthorIdAsync(postId);
+            if (authorId is null)
+                throw new NotFoundException(ErrorCodes.POST_NOT_FOUND, "Post not found.");
 
-                    var existingTag = await _repo.GetHashtagByNameAsync(cleanTag);
-                    Guid tagId;
+            if (!isAdmin && authorId.Value != currentUserId)
+                throw new ForbiddenException(ErrorCodes.AUTH_FORBIDDEN, "You do not have permission to delete this post.");
 
-                    if (existingTag == null)
-                    {
-                        var newTag = new CommunityHashtag
-                        {
-                            Id = Guid.NewGuid(),
-                            TagName = cleanTag, // Lưu không dấu #
-                            UsageCount = 1,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        await _repo.AddHashtagAsync(newTag);
-                        tagId = newTag.Id;
-                    }
-                    else
-                    {
-                        tagId = existingTag.Id;
-                        // TODO: Update usage count
-                    }
-
-                    await _repo.AddPostTagAsync(new CommunityPostTag
-                    {
-                        PostId = post.Id,
-                        HashtagId = tagId,
-                        CreatedAt = DateTime.UtcNow
-                    });
-                }
-            }
+            var deleted = await _repo.SoftDeletePostWithHashtagDecrementAsync(postId, DateTime.UtcNow);
+            if (!deleted)
+                throw new NotFoundException(ErrorCodes.POST_NOT_FOUND, "Post not found.");
         }
 
         // --- 2. HASHTAGS ---
         public async Task<List<HashtagDto>> SearchHashtagsAsync(string keyword)
         {
-            // Chuẩn hóa input search
-            keyword = keyword.Trim().ToLower();
-            if (keyword.StartsWith("#")) keyword = keyword.Substring(1);
+            keyword = (keyword ?? string.Empty).Trim().TrimStart('#').ToLowerInvariant();
 
             var tags = await _repo.SearchHashtagsAsync(keyword, 10);
             return tags.Select(t => new HashtagDto
