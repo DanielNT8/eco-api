@@ -18,7 +18,7 @@
 - Records verified donations upon receiving `PaymentSucceededIntegrationEvent` (`Purpose == DONATION`) and emits downstream reward events for `Modules.Game`.
 
 ## 4. `Modules.Community` (`community.*` — `Posts/`, `Events/`, `Inquiries/`)
-- **Posts:** Create/filter posts, hashtags, nested comments, likes/interactions, Cursor Pagination, and async AI moderation status (`PENDING` -> `APPROVED` / `FLAGGED`). Media uses Direct Signed Upload to Cloudinary.
+- **Posts:** Create/filter/soft-delete posts (`DELETE /api/community/posts/{id}` by Author or Admin), atomic hashtag `usage_count` maintenance (floored at `0`), nested comments, likes/interactions, Cursor Pagination, and async AI moderation status (`PENDING` -> `APPROVED` / `FLAGGED`). Media uses Direct Signed Upload to Cloudinary.
 - **Events:** Admin-created events (`[Authorize(Roles = "Admin")]`) and capacity-guarded user/guest registrations (`UNIQUE(event_id, LOWER(participant_email))`).
 - **Inquiries:** Unified CSR contacts and user feedbacks with strict Admin AuthZ on read-by-id, status update, and delete.
 
