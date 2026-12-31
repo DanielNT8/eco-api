@@ -10,9 +10,9 @@
 | **BE-01** | 1 | P0 | **[DONE]** Upgrade to `.NET 10 LTS` + Built-in OpenAPI + `Scalar.AspNetCore` | Completed: `net10.0`, CPM, `/openapi/v1.json` + `/scalar/v1`, pure-UTC |
 | **BE-02** | 1 | P0 | **[DONE]** Fix `ContactController` & `FeedbackController` AuthZ + `ProblemDetails` | Completed: Admin AuthZ, fail-fast `*Options`, `FluentValidation`, 22 RFC 7807 `ErrorCodes`, `EcoAPI.Tests` (`35/35`) |
 | **BE-03** | 1 | P0 | **[DONE]** Fix PayOS Webhook Swallow + Hardcoded URLs + Idempotency | Completed: strict PayOS HMAC/amount check, atomic `ExecuteUpdateAsync`, `PayOSOptions` URLs, `Idempotency-Key` + 28 `ErrorCodes`, CI/Gitleaks + Dependabot, `EcoAPI.Tests` (`61/61`) |
-| **BE-04** | 1 | P1 | Eliminate N+1 Queries in `CommunityService` | 2 extra SQL queries per post in `foreach` |
+| **BE-04** | 1 | P1 | **[DONE]** Eliminate N+1 Queries in `CommunityService` & `EventService` | Completed: O(1) batch reads, `.AsNoTracking()`, atomic `unnest/ON CONFLICT` hashtag counts, soft-delete `DELETE /api/community/posts/{id}`, early `Testcontainers.PostgreSql` (`101/101`) |
 | **BE-04b** | 1 | P1 | 2-Tier Strategy/Adapter Abstraction & Naming Standardization | Decouple PayOS/Cloudinary SDKs; unify DTO/folder/verb names |
-| **BE-05** | 1 | P1 | Decouple `EcoBO`, Direct Signed Upload & Testcontainers/`NetArchTest` | CI/Gitleaks + Dependabot completed early in `BE-03` |
+| **BE-05** | 1 | P1 | Decouple `EcoBO`, Direct Signed Upload & `NetArchTest` | CI/Gitleaks + Dependabot (`BE-03`) & `Testcontainers.PostgreSql` (`BE-04`) already completed early |
 | **BE-06** | 2 | P1 | Execute DB-First 6-Schema Rebuild (`DATABASE_DESIGN.md`) | Fix 10 Supabase audit defects, RLS `deny-all`, `:6543` pooler |
 | **BE-07** | 2 | P1 | Restructure `eco-api` + Migrate & Safely Delete `EcoIdentity` | `Modules.Identity` + Redis OTP + 4-step `EcoIdentity` deletion |
 | **BE-08** | 2 | P1 | Deploy `eco-api` to Google Cloud Run & Retire Render | Secret Manager, Cloud Scheduler OIDC jobs, Sentry + Serilog |
@@ -63,12 +63,14 @@
   4. `[DONE]` Kéo sớm `.github/workflows/ci.yml` (`Gitleaks` + hygiene + `jq` + `.NET 10` build/test `-c Release`) + `.github/dependabot.yml` từ `BE-05` và bổ sung test (`61/61` PASS).
 - **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo -c Release` (`0` lỗi), `dotnet test Eco.sln --nologo -c Release` (`61/61` PASS), `pr-reviewer` PASS, kiểm tra local PASS.
 
-#### `BE-04` — Eliminate N+1 Queries in `CommunityService`
-- **Hiện trạng:** `CommunityService.GetPostsAsync` gọi 2 query DB (`GetHashtagsByPostIdAsync` + `GetInteractionAsync`) cho mỗi bài trong vòng `foreach` (20 bài = 41 SQL); dòng 160 còn `// TODO: Update usage count`.
+#### `BE-04` — Eliminate N+1 Queries in `CommunityService` & `EventService` *[DONE]*
+- **Hiện trạng:** Hoàn tất khử toàn bộ N+1 đọc và chuẩn hóa vòng đời hashtag kèm kiểm chứng trên PostgreSQL thật: `CommunityService.GetPostsAsync` chuyển sang batch `GetHashtagsByPostIdsAsync` + `GetLikedPostIdsAsync` (hằng số **2** SQL trang rỗng / **3** SQL ẩn danh / **4** SQL đăng nhập), `CommunityService.GetPostDetailBySlugAsync` tái sử dụng tag đã `.Include` sẵn và tăng `ViewCount` nguyên tử bằng `ExecuteUpdateAsync`, toàn bộ query chỉ đọc ở `CommunityRepository` & `EventRepository.GetEventBySlugAsync` bật `.AsNoTracking()` + lọc `DeletedAt == null`, và `EventService.GetEventsAsync` dùng batch `GetRegisteredEventIdsAsync` (**2** / **3** SQL). `CreatePostAsync` chuẩn hóa + khử trùng lặp + sort alphabet + validate max `50` ký tự/tag và dùng 1 transaction PostgreSQL `INSERT ... SELECT FROM unnest(@tagNames) ORDER BY t.tag_name ON CONFLICT (tag_name) DO UPDATE` (`ChangeTracker.Clear()` đầu retry). Bổ sung endpoint soft-delete `DELETE /api/community/posts/{id}` (Author hoặc Admin AuthZ, `ForbiddenException` `403`, `ExecuteUpdateAsync` có điều kiện `DeletedAt == null` + CTE `ORDER BY tag_name FOR UPDATE` giảm `usage_count` chặn sàn `>= 0`). Kéo sớm **`Testcontainers.PostgreSql` `4.17.0`** (`postgres:16-alpine`) + **`SqlQueryCounterInterceptor`** từ `BE-05` làm nền test 2 tầng lâu dài.
 - **Các bước xử lý:**
-  1. Thêm batch repository queries (`GetHashtagsByPostIdsAsync`, `GetLikedPostIdsAsync`) dùng `Contains` + `AsNoTracking()` (chỉ ~3 query cố định mỗi trang).
-  2. Hoàn thiện tăng/giảm `usage_count` của hashtag khi tạo/xóa bài viết.
-- **Tiêu chí hoàn thành:** Số SQL query trên mỗi request `GetPostsAsync` là hằng số O(1) bất kể `pageSize`.
+  1. `[DONE]` Thêm batch repository queries (`GetHashtagsByPostIdsAsync`, `GetLikedPostIdsAsync`, `GetRegisteredEventIdsAsync`) dùng `Contains` + `.AsNoTracking()` và lọc `DeletedAt == null`.
+  2. `[DONE]` Hoàn thiện tăng/giảm `usage_count` nguyên tử chống race/deadlock khi tạo bài và xóa mềm (`DELETE /api/community/posts/{id}`), kèm `CreatePostRequestValidator` max `50` ký tự/tag.
+  3. `[DONE]` Kéo sớm `Testcontainers.PostgreSql` `4.17.0` + `SqlQueryCounterInterceptor` (`[Trait("Category", "Integration")]`) chứng minh O(1) SQL count & concurrency thật trên PostgreSQL (`96/96` Tier 1, `101/101` Tier 1+2 PASS).
+- **API Contract Sync (`api-contract-sync` -> `FE-05`):** Bổ sung `DELETE /api/community/posts/{id}` (`204`/`401`/`403`/`404`) vào `/openapi/v1.json`; tái sử dụng nguyên vẹn **28** `ErrorCodes` hiện có (`AUTH_UNAUTHORIZED`, `AUTH_FORBIDDEN`, `POST_NOT_FOUND`), không cần sửa `eco-web-client`.
+- **Tiêu chí hoàn thành:** `dotnet build Eco.sln --nologo -c Release` (`0` lỗi), Tier 1 (`96/96`) & Tier 1+2 Testcontainers PostgreSQL (`101/101`) PASS, số SQL query của `GetPostsAsync` & `GetEventsAsync` là hằng số O(1) bất kể `pageSize`, `pr-reviewer` PASS.
 
 #### `BE-04b` — 2-Tier Strategy/Adapter Abstraction & Naming Standardization
 - **Hiện trạng:** `IPayOSService`/`PayOSService` gộp thanh toán với lịch sử donation và để lọt `Net.payOS.Types.WebhookType` vào `DonationController`; `IMediaService` trả thẳng `CloudinaryDotNet.Actions.ImageUploadResult`/`VideoUploadResult`/`DeletionResult` ra `MediaController` (và nhận video 50MB vượt trần 32MB Cloud Run); các tên `*Settings`, `{oderCode}`, `VerifyAndProcessWebhook`, `PostDTOs.cs`, `Transactionhistory`, `DonationController.Donation`, `*FilterParam`, `Interface/` vs `Interfaces/`, `Models/` vs `Entities/`, file nhiều class (`AuthRequests.cs` 8 class, `DashboardResponse.cs` 3 class), và động từ CRUD không đồng nhất.
@@ -84,7 +86,7 @@
 - **Các bước xử lý:**
   1. Gỡ sạch SDK hạ tầng khỏi `EcoBO`/Domain/Contracts.
   2. Triển khai `POST /api/v1/media/upload-signature` (`IMediaUploadSigner`) để trình duyệt upload thẳng lên Cloudinary (tránh trần 32MB Cloud Run).
-  3. Mở rộng `tests/EcoAPI.Tests` (`xUnit` + `WebApplicationFactory` đã khởi tạo ở `BE-02`) với **Testcontainers PostgreSQL** + **`NetArchTest`** kiểm tra ranh giới module. *(GitHub Actions `.github/workflows/ci.yml` + `Gitleaks` + `.github/dependabot.yml` đã hoàn tất sớm ở `BE-03`.)*
+  3. Mở rộng `tests/EcoAPI.Tests` (`xUnit` + `WebApplicationFactory` đã khởi tạo ở `BE-02`) với **`NetArchTest`** kiểm tra ranh giới module. *(GitHub Actions `.github/workflows/ci.yml` + `Gitleaks` + `.github/dependabot.yml` đã hoàn tất sớm ở `BE-03`; `Testcontainers.PostgreSql` `4.17.0` + `SqlQueryCounterInterceptor` đã hoàn tất sớm ở `BE-04`.)*
 - **Tiêu chí hoàn thành:** CI chạy pass build, unit/integration tests, `NetArchTest` và secret scan trên mọi PR.
 
 ---

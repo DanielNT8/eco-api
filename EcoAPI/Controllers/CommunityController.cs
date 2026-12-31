@@ -85,6 +85,30 @@ namespace EcoAPI.Controllers
             return Ok(result);
         }
 
+        // DELETE: /api/community/posts/{id}
+        [Authorize]
+        [HttpDelete("posts/{id}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> DeletePost(Guid id)
+        {
+            if (!TryGetRequiredUserId(out var userId))
+            {
+                return ProblemDetailsHelper.CreateObjectResult(
+                    HttpContext,
+                    StatusCodes.Status401Unauthorized,
+                    ErrorCodes.AUTH_UNAUTHORIZED,
+                    "Unauthorized",
+                    "Authentication is required or the access token is invalid.");
+            }
+
+            bool isAdmin = User.IsInRole("Admin");
+            await _service.DeletePostAsync(id, userId, isAdmin);
+            return NoContent();
+        }
+
         // GET: /api/community/hashtags/search?keyword=eco
         [HttpGet("hashtags/search")]
         [ProducesResponseType(typeof(List<HashtagDto>), StatusCodes.Status200OK)]

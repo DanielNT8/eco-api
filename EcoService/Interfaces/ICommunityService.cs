@@ -19,5 +19,6 @@ namespace EcoService.Interfaces
         Task<List<HashtagDto>> GetTrendingHashtagsAsync();
         Task<PagedResult<CommentDto>> GetCommentsAsync(Guid postId, int page, int size);
         Task CreateCommentAsync(Guid userId, CreateCommentRequest request);
+        Task DeletePostAsync(Guid postId, Guid currentUserId, bool isAdmin);
     }
 }
