@@ -299,6 +299,7 @@ public class EcoApiWebApplicationFactory : WebApplicationFactory<Program>
     public sealed class StubCommunityService : ICommunityService
     {
         public Func<Task<PagedResult<PostDto>>>? OnGetPosts { get; set; }
+        public Func<Guid, Guid, bool, Task>? OnDeletePost { get; set; }
 
         public Task<PagedResult<PostDto>> GetPostsAsync(PostFilterRequest filter, Guid? currentUserId)
         {
@@ -327,6 +328,16 @@ public class EcoApiWebApplicationFactory : WebApplicationFactory<Program>
             => Task.FromResult(new PagedResult<CommentDto>(new List<CommentDto>(), 0, page, size));
 
         public Task CreateCommentAsync(Guid userId, CreateCommentRequest request) => Task.CompletedTask;
+
+        public Task DeletePostAsync(Guid postId, Guid currentUserId, bool isAdmin)
+        {
+            if (OnDeletePost is not null)
+            {
+                return OnDeletePost(postId, currentUserId, isAdmin);
+            }
+
+            return Task.CompletedTask;
+        }
     }
 
     public sealed class StubEventService : IEventService
